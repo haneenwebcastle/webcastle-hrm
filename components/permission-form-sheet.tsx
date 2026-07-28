@@ -1,0 +1,172 @@
+"use client"
+
+import * as React from "react"
+import { useRouter } from "next/navigation"
+import { toast } from "sonner"
+
+import { PERMISSION_ACTIONS, type ModuleDefinition, type PermissionAction } from "@/lib/api"
+import { createPermissionAction } from "@/app/dashboard/permissions/actions"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import { Textarea } from "@/components/ui/textarea"
+
+const ACTION_LABELS: Record<PermissionAction, string> = {
+  view: "View",
+  create: "Create",
+  edit: "Edit",
+  delete: "Delete",
+  export: "Export",
+  import: "Import",
+  approve: "Approve",
+  reject: "Reject",
+  assign: "Assign",
+  manage: "Manage",
+  restore: "Restore",
+}
+
+/**
+ * Creates a permission for a module × action pair the seed script hasn't
+ * already generated. Every module in the registry gets all 11 standard
+ * actions seeded automatically, so this is really only useful right after a
+ * new module is added to module-registry.ts on the backend, before its
+ * routes exist yet — the API will 409 for any combo that already exists.
+ */
+export function PermissionFormSheet({
+  modules,
+  onOpenChange,
+}: {
+  modules: ModuleDefinition[]
+  onOpenChange: (open: boolean) => void
+}) {
+  const router = useRouter()
+  const [module, setModule] = React.useState<string | null>(null)
+  const [action, setAction] = React.useState<PermissionAction | null>(null)
+  const [label, setLabel] = React.useState("")
+  const [description, setDescription] = React.useState("")
+  const [fieldError, setFieldError] = React.useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = React.useState(false)
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+
+    if (!module) {
+      setFieldError("Select a module")
+      return
+    }
+    if (!action) {
+      setFieldError("Select an action")
+      return
+    }
+    if (!label.trim()) {
+      setFieldError("Label is required")
+      return
+    }
+    setFieldError(null)
+
+    setIsSubmitting(true)
+    const result = await createPermissionAction({
+      module,
+      action,
+      label: label.trim(),
+      description: description.trim() || undefined,
+    })
+    setIsSubmitting(false)
+
+    if ("error" in result) {
+      toast.error(result.error)
+      return
+    }
+
+    toast.success("Permission created")
+    router.refresh()
+    onOpenChange(false)
+  }
+
+  return (
+    <Sheet open onOpenChange={onOpenChange}>
+      <SheetContent>
+        <SheetHeader>
+          <SheetTitle>Add Permission</SheetTitle>
+          <SheetDescription>
+            For an ad-hoc action a module needs beyond the standard set. Most modules already
+            have every standard action seeded, so this will usually be for a brand-new module.
+          </SheetDescription>
+        </SheetHeader>
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col gap-4 px-6">
+          <div className="flex flex-col gap-3">
+            <Label htmlFor="permission-module">Module</Label>
+            <Select value={module ?? undefined} onValueChange={(value) => setModule(value)}>
+              <SelectTrigger id="permission-module" className="w-full">
+                <SelectValue placeholder="Select a module" />
+              </SelectTrigger>
+              <SelectContent>
+                {modules.map((m) => (
+                  <SelectItem key={m.key} value={m.key}>
+                    {m.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-3">
+            <Label htmlFor="permission-action">Action</Label>
+            <Select
+              value={action ?? undefined}
+              onValueChange={(value) => setAction(value as PermissionAction)}
+            >
+              <SelectTrigger id="permission-action" className="w-full">
+                <SelectValue placeholder="Select an action" />
+              </SelectTrigger>
+              <SelectContent>
+                {PERMISSION_ACTIONS.map((a) => (
+                  <SelectItem key={a} value={a}>
+                    {ACTION_LABELS[a]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-3">
+            <Label htmlFor="permission-label">Label</Label>
+            <Input
+              id="permission-label"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-3">
+            <Label htmlFor="permission-description">Description (optional)</Label>
+            <Textarea
+              id="permission-description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+          {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}
+        </form>
+        <SheetFooter>
+          <Button onClick={(e) => void handleSubmit(e)} disabled={isSubmitting}>
+            {isSubmitting ? "Saving…" : "Save"}
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  )
+}

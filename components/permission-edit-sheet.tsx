@@ -1,0 +1,87 @@
+"use client"
+
+import * as React from "react"
+import { useRouter } from "next/navigation"
+import { toast } from "sonner"
+
+import type { Permission } from "@/lib/api"
+import { updatePermissionAction } from "@/app/dashboard/permissions/actions"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import { Textarea } from "@/components/ui/textarea"
+
+export function PermissionEditSheet({
+  permission,
+  onOpenChange,
+}: {
+  permission: Permission
+  onOpenChange: (open: boolean) => void
+}) {
+  const router = useRouter()
+  const [label, setLabel] = React.useState(permission.label)
+  const [description, setDescription] = React.useState(permission.description ?? "")
+  const [isSubmitting, setIsSubmitting] = React.useState(false)
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!label.trim()) {
+      toast.error("Label is required")
+      return
+    }
+
+    setIsSubmitting(true)
+    const result = await updatePermissionAction(permission.id, {
+      label: label.trim(),
+      description: description.trim() || undefined,
+    })
+    setIsSubmitting(false)
+
+    if ("error" in result) {
+      toast.error(result.error)
+      return
+    }
+
+    toast.success("Permission updated")
+    router.refresh()
+    onOpenChange(false)
+  }
+
+  return (
+    <Sheet open onOpenChange={onOpenChange}>
+      <SheetContent>
+        <SheetHeader>
+          <SheetTitle>Edit Permission</SheetTitle>
+          <SheetDescription>{permission.key}</SheetDescription>
+        </SheetHeader>
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col gap-4 px-6">
+          <div className="flex flex-col gap-3">
+            <Label htmlFor="permission-edit-label">Label</Label>
+            <Input id="permission-edit-label" value={label} onChange={(e) => setLabel(e.target.value)} required />
+          </div>
+          <div className="flex flex-col gap-3">
+            <Label htmlFor="permission-edit-description">Description (optional)</Label>
+            <Textarea
+              id="permission-edit-description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+        </form>
+        <SheetFooter>
+          <Button onClick={(e) => void handleSubmit(e)} disabled={isSubmitting}>
+            {isSubmitting ? "Saving…" : "Save"}
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  )
+}
