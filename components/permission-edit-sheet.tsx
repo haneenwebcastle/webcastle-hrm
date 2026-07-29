@@ -1,11 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { Permission } from "@/lib/api"
 import { updatePermissionAction } from "@/app/dashboard/permissions/actions"
+import { permissionKeys } from "@/lib/queries/permissions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -26,10 +27,14 @@ export function PermissionEditSheet({
   permission: Permission
   onOpenChange: (open: boolean) => void
 }) {
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const [label, setLabel] = React.useState(permission.label)
   const [description, setDescription] = React.useState(permission.description ?? "")
-  const [isSubmitting, setIsSubmitting] = React.useState(false)
+
+  const updateMutation = useMutation({
+    mutationFn: (data: { label?: string; description?: string }) =>
+      updatePermissionAction(permission.id, data),
+  })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -38,12 +43,10 @@ export function PermissionEditSheet({
       return
     }
 
-    setIsSubmitting(true)
-    const result = await updatePermissionAction(permission.id, {
+    const result = await updateMutation.mutateAsync({
       label: label.trim(),
       description: description.trim() || undefined,
     })
-    setIsSubmitting(false)
 
     if ("error" in result) {
       toast.error(result.error)
@@ -51,7 +54,7 @@ export function PermissionEditSheet({
     }
 
     toast.success("Permission updated")
-    router.refresh()
+    await queryClient.invalidateQueries({ queryKey: permissionKeys.all })
     onOpenChange(false)
   }
 
@@ -77,8 +80,8 @@ export function PermissionEditSheet({
           </div>
         </form>
         <SheetFooter>
-          <Button onClick={(e) => void handleSubmit(e)} disabled={isSubmitting}>
-            {isSubmitting ? "Saving…" : "Save"}
+          <Button onClick={(e) => void handleSubmit(e)} disabled={updateMutation.isPending}>
+            {updateMutation.isPending ? "Saving…" : "Save"}
           </Button>
         </SheetFooter>
       </SheetContent>

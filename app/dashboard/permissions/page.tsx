@@ -1,8 +1,10 @@
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
 import { redirect } from "next/navigation"
 import { PermissionsView } from "@/components/permissions-view"
 import { SiteHeader } from "@/components/site-header"
-import { listModules, listPermissionsGrouped } from "@/lib/api"
-import { getCurrentUser, getSessionToken } from "@/lib/session"
+import { getQueryClient } from "@/lib/query-client"
+import { modulesQueryOptions, permissionsGroupedQueryOptions } from "@/lib/queries/permissions"
+import { getCurrentUser } from "@/lib/session"
 
 export default async function PermissionsPage() {
   const user = await getCurrentUser()
@@ -13,10 +15,10 @@ export default async function PermissionsPage() {
     redirect("/dashboard")
   }
 
-  const token = (await getSessionToken()) ?? ""
-  const [groups, modules] = await Promise.all([
-    listPermissionsGrouped(token),
-    listModules(token),
+  const queryClient = getQueryClient()
+  await Promise.all([
+    queryClient.prefetchQuery(permissionsGroupedQueryOptions()),
+    queryClient.prefetchQuery(modulesQueryOptions()),
   ])
 
   const canCreate = user.isSuperAdmin || user.permissions.includes("permissions.create")
@@ -27,13 +29,9 @@ export default async function PermissionsPage() {
     <>
       <SiteHeader title="Permissions" />
       <div className="flex flex-1 flex-col gap-4 p-4 lg:p-6">
-        <PermissionsView
-          groups={groups}
-          modules={modules}
-          canCreate={canCreate}
-          canEdit={canEdit}
-          canDelete={canDelete}
-        />
+        <HydrationBoundary state={dehydrate(queryClient)}>
+          <PermissionsView canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} />
+        </HydrationBoundary>
       </div>
     </>
   )

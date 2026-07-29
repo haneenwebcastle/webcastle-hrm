@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 import { AppSidebar } from "@/components/app-sidebar"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
+import { getSelectedCompanyIdFromCookies } from "@/lib/company-cookie"
 import { listCompanies } from "@/lib/api"
 import { getCurrentUser, getSessionToken } from "@/lib/session"
 import { PermissionProvider } from "@/lib/permissions"
@@ -29,6 +30,12 @@ export default async function DashboardLayout({
     ? (await listCompanies((await getSessionToken()) ?? "", { limit: 100 })).items
     : undefined
 
+  // Cookie-derived (see lib/company-cookie.ts) — passed down so the sidebar
+  // switcher can render the actual selected company on the very first paint
+  // instead of "All Companies" for a moment while the client-side Zustand
+  // store (async encrypted-localStorage rehydration) catches up.
+  const initialCompanyId = user.isSuperAdmin ? await getSelectedCompanyIdFromCookies() : undefined
+
   return (
     <PermissionProvider isSuperAdmin={user.isSuperAdmin} permissions={user.permissions}>
       <SidebarProvider
@@ -48,6 +55,7 @@ export default async function DashboardLayout({
             isSuperAdmin: user.isSuperAdmin,
           }}
           companies={companies}
+          initialCompanyId={initialCompanyId}
         />
         <SidebarInset>{children}</SidebarInset>
       </SidebarProvider>

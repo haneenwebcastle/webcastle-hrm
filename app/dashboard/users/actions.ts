@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 import {
   ApiError,
+  assignUserCompany,
   assignUserRole,
   createUser,
   deleteUser,
@@ -106,6 +107,25 @@ export async function assignUserRoleAction(
   }
 }
 
+export async function assignUserCompanyAction(
+  id: string,
+  companyId: string | null
+): Promise<UserActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    await assignUserCompany(token, id, companyId)
+    revalidatePath("/dashboard/users")
+    return { success: true }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to assign company",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
 export async function setUserDirectPermissionsAction(
   id: string,
   directPermissions: DirectPermissionEntry[]
@@ -138,19 +158,5 @@ export async function deleteUserAction(id: string): Promise<UserActionResult> {
       error: error instanceof ApiError ? error.message : "Failed to delete user",
       statusCode: error instanceof ApiError ? error.statusCode : undefined,
     }
-  }
-}
-
-export type EffectivePermissionsResult = { success: true; data: EffectivePermissions } | { error: string }
-
-export async function getUserEffectivePermissionsAction(id: string): Promise<EffectivePermissionsResult> {
-  const token = await getSessionToken()
-  if (!token) return { error: "Not signed in" }
-
-  try {
-    const data = await getUserEffectivePermissions(token, id)
-    return { success: true, data }
-  } catch (error) {
-    return { error: error instanceof ApiError ? error.message : "Failed to load effective permissions" }
   }
 }

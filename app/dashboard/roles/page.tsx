@@ -1,8 +1,11 @@
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
 import { redirect } from "next/navigation"
 import { RolesTable } from "@/components/roles-table"
 import { SiteHeader } from "@/components/site-header"
-import { listPermissionsGrouped, listRoles } from "@/lib/api"
-import { getCurrentUser, getSessionToken } from "@/lib/session"
+import { getQueryClient } from "@/lib/query-client"
+import { permissionsGroupedQueryOptions } from "@/lib/queries/permissions"
+import { rolesListQueryOptions } from "@/lib/queries/roles"
+import { getCurrentUser } from "@/lib/session"
 
 export default async function RolesPage({
   searchParams,
@@ -21,11 +24,17 @@ export default async function RolesPage({
 
   const params = await searchParams
   const page = params.page ? Number(params.page) : 1
+  const listParams = { search: params.search, page, limit: 20 }
 
-  const token = (await getSessionToken()) ?? ""
-  const [roles, groupedPermissions] = await Promise.all([
-    listRoles(token, { search: params.search, page, limit: 20 }),
-    listPermissionsGrouped(token),
+  // Prefetch on the server and hand the result to the client via
+  // dehydrate/HydrationBoundary — RolesTable's own `useQuery` (same
+  // queryOptions helper, same params below) then hydrates from this instead
+  // of refetching, and takes over from there for any client-side
+  // interaction (pagination, search, mutations).
+  const queryClient = getQueryClient()
+  await Promise.all([
+    queryClient.prefetchQuery(rolesListQueryOptions(listParams)),
+    queryClient.prefetchQuery(permissionsGroupedQueryOptions()),
   ])
 
   const canManage =
@@ -38,13 +47,13 @@ export default async function RolesPage({
     <>
       <SiteHeader title="Roles" />
       <div className="flex flex-1 flex-col gap-4 p-4 lg:p-6">
-        <RolesTable
-          initialData={roles}
-          initialSearch={params.search ?? ""}
-          groupedPermissions={groupedPermissions}
-          canManage={canManage}
-          canDelete={canDelete}
-        />
+        <HydrationBoundary state={dehydrate(queryClient)}>
+          <RolesTable
+            initialSearch={params.search ?? ""}
+            canManage={canManage}
+            canDelete={canDelete}
+          />
+        </HydrationBoundary>
       </div>
     </>
   )

@@ -19,6 +19,20 @@ import {
 
 export type DirectEffect = "grant" | "deny"
 
+// Passed to every row's <Select> below via its `items` prop. Base UI's
+// Select can only resolve the trigger's displayed label from a SelectItem
+// that's actually mounted (which doesn't happen until that specific
+// dropdown has been opened at least once) — and these rows start
+// pre-populated from a user's *existing* direct permissions, not from
+// empty/placeholder state, so without this every previously-set row would
+// render the raw value ("inherit"/"grant"/"deny") instead of its label
+// until someone opened it.
+const EFFECT_SELECT_ITEMS = [
+  { label: "Inherit from role", value: "inherit" },
+  { label: "Grant", value: "grant" },
+  { label: "Deny", value: "deny" },
+]
+
 /**
  * Per-permission grant/deny override picker for a single user's
  * `directPermissions` — distinct from role-permission-picker.tsx's plain
@@ -89,6 +103,7 @@ export function DirectPermissionPicker({
                       onValueChange={(value) =>
                         setEffect(permission.key, value as "inherit" | DirectEffect)
                       }
+                      items={EFFECT_SELECT_ITEMS}
                     >
                       <SelectTrigger size="sm">
                         <SelectValue />

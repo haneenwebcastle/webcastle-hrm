@@ -1,11 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { Role, User } from "@/lib/api"
 import { assignUserRoleAction } from "@/app/dashboard/users/actions"
+import { userKeys } from "@/lib/queries/users"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -38,14 +39,15 @@ export function UserRoleSheet({
   roles: Role[]
   onOpenChange: (open: boolean) => void
 }) {
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const [roleId, setRoleId] = React.useState<string | null>(user.roleId)
-  const [isSubmitting, setIsSubmitting] = React.useState(false)
+
+  const assignMutation = useMutation({
+    mutationFn: (newRoleId: string | null) => assignUserRoleAction(user.id, newRoleId),
+  })
 
   const handleSubmit = async () => {
-    setIsSubmitting(true)
-    const result = await assignUserRoleAction(user.id, roleId)
-    setIsSubmitting(false)
+    const result = await assignMutation.mutateAsync(roleId)
 
     if ("error" in result) {
       toast.error(result.error)
@@ -53,7 +55,7 @@ export function UserRoleSheet({
     }
 
     toast.success(`Role updated for ${user.name}`)
-    router.refresh()
+    await queryClient.invalidateQueries({ queryKey: userKeys.all })
     onOpenChange(false)
   }
 
@@ -70,6 +72,14 @@ export function UserRoleSheet({
           <Select
             value={roleId ?? "none"}
             onValueChange={(value) => setRoleId(value === "none" ? null : value)}
+            // See components/user-company-sheet.tsx's comment on this same
+            // prop — without it, a user who already has a role assigned
+            // would show the raw roleId in the trigger until the dropdown
+            // was opened once.
+            items={[
+              { label: "No role", value: "none" },
+              ...roles.map((role) => ({ label: role.name, value: role.id })),
+            ]}
           >
             <SelectTrigger className="w-full">
               <SelectValue />
@@ -85,8 +95,8 @@ export function UserRoleSheet({
           </Select>
         </div>
         <SheetFooter>
-          <Button onClick={() => void handleSubmit()} disabled={isSubmitting}>
-            {isSubmitting ? "Saving…" : "Save"}
+          <Button onClick={() => void handleSubmit()} disabled={assignMutation.isPending}>
+            {assignMutation.isPending ? "Saving…" : "Save"}
           </Button>
         </SheetFooter>
       </SheetContent>

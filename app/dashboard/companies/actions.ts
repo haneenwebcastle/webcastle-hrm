@@ -1,8 +1,32 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { ApiError, createCompany, deleteCompany, updateCompany } from "@/lib/api"
+import {
+  ApiError,
+  createCompany,
+  deleteCompany,
+  listCompanies,
+  updateCompany,
+  type PaginatedCompanies,
+} from "@/lib/api"
 import { getSessionToken } from "@/lib/session"
+
+// --- Queries ---
+// See app/dashboard/roles/actions.ts's top-of-file comment for the
+// Server-Action-as-queryFn / throw-on-failure rationale.
+
+export async function listCompaniesQuery(params: {
+  search?: string
+  isActive?: boolean
+  page?: number
+  limit?: number
+}): Promise<PaginatedCompanies> {
+  const token = await getSessionToken()
+  if (!token) throw new Error("Not signed in")
+  return listCompanies(token, params)
+}
+
+// --- Mutations ---
 
 // Server Actions return `{ error }` rather than throwing — a thrown error
 // from a Server Action surfaces to the client as a generic Next.js error,

@@ -1,11 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { PERMISSION_ACTIONS, type ModuleDefinition, type PermissionAction } from "@/lib/api"
+import { PERMISSION_ACTIONS, type PermissionAction } from "@/lib/api"
 import { createPermissionAction } from "@/app/dashboard/permissions/actions"
+import { modulesQueryOptions, permissionKeys } from "@/lib/queries/permissions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -47,20 +48,16 @@ const ACTION_LABELS: Record<PermissionAction, string> = {
  * new module is added to module-registry.ts on the backend, before its
  * routes exist yet — the API will 409 for any combo that already exists.
  */
-export function PermissionFormSheet({
-  modules,
-  onOpenChange,
-}: {
-  modules: ModuleDefinition[]
-  onOpenChange: (open: boolean) => void
-}) {
-  const router = useRouter()
+export function PermissionFormSheet({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
+  const queryClient = useQueryClient()
+  const { data: modules = [] } = useQuery(modulesQueryOptions())
   const [module, setModule] = React.useState<string | null>(null)
   const [action, setAction] = React.useState<PermissionAction | null>(null)
   const [label, setLabel] = React.useState("")
   const [description, setDescription] = React.useState("")
   const [fieldError, setFieldError] = React.useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = React.useState(false)
+
+  const createMutation = useMutation({ mutationFn: createPermissionAction })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -79,14 +76,12 @@ export function PermissionFormSheet({
     }
     setFieldError(null)
 
-    setIsSubmitting(true)
-    const result = await createPermissionAction({
+    const result = await createMutation.mutateAsync({
       module,
       action,
       label: label.trim(),
       description: description.trim() || undefined,
     })
-    setIsSubmitting(false)
 
     if ("error" in result) {
       toast.error(result.error)
@@ -94,7 +89,7 @@ export function PermissionFormSheet({
     }
 
     toast.success("Permission created")
-    router.refresh()
+    await queryClient.invalidateQueries({ queryKey: permissionKeys.all })
     onOpenChange(false)
   }
 
@@ -162,8 +157,8 @@ export function PermissionFormSheet({
           {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}
         </form>
         <SheetFooter>
-          <Button onClick={(e) => void handleSubmit(e)} disabled={isSubmitting}>
-            {isSubmitting ? "Saving…" : "Save"}
+          <Button onClick={(e) => void handleSubmit(e)} disabled={createMutation.isPending}>
+            {createMutation.isPending ? "Saving…" : "Save"}
           </Button>
         </SheetFooter>
       </SheetContent>

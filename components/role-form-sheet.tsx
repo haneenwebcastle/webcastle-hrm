@@ -1,11 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { GroupedPermissions, Role } from "@/lib/api"
+import type { Role } from "@/lib/api"
 import { createRoleAction, updateRoleAction } from "@/app/dashboard/roles/actions"
+import { roleKeys } from "@/lib/queries/roles"
+import { permissionsGroupedQueryOptions } from "@/lib/queries/permissions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -23,17 +25,29 @@ import { Textarea } from "@/components/ui/textarea"
 interface RoleFormSheetProps {
   mode: "create" | "edit"
   role?: Role
-  groupedPermissions: GroupedPermissions[]
   onOpenChange: (open: boolean) => void
 }
 
-export function RoleFormSheet({ mode, role, groupedPermissions, onOpenChange }: RoleFormSheetProps) {
-  const router = useRouter()
+export function RoleFormSheet({ mode, role, onOpenChange }: RoleFormSheetProps) {
+  const queryClient = useQueryClient()
   const [name, setName] = React.useState(role?.name ?? "")
   const [description, setDescription] = React.useState(role?.description ?? "")
   const [selected, setSelected] = React.useState<Set<string>>(new Set(role?.permissionKeys ?? []))
   const [fieldError, setFieldError] = React.useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = React.useState(false)
+
+  // Owns its own query for the permission catalog rather than receiving it
+  // as a prop threaded down from the page — this sheet (and the Users
+  // feature's direct-permissions picker) are the only consumers, and this
+  // way it's cached/shared automatically instead of needing a parent to
+  // fetch it on every consumer's behalf.
+  const { data: groupedPermissions = [] } = useQuery(permissionsGroupedQueryOptions())
+
+  const createMutation = useMutation({ mutationFn: createRoleAction })
+  const updateMutation = useMutation({
+    mutationFn: (data: { name: string; description?: string; permissionKeys: string[] }) =>
+      updateRoleAction(role?.id ?? "", data),
+  })
+  const isSubmitting = createMutation.isPending || updateMutation.isPending
 
   // The Super Admin role is permanently locked — no rename, no permission
   // edits, ever (see apis/src/modules/role/role.service.ts's updateRole).
@@ -51,20 +65,15 @@ export function RoleFormSheet({ mode, role, groupedPermissions, onOpenChange }: 
     }
     setFieldError(null)
 
-    setIsSubmitting(true)
+    const payload = {
+      name: name.trim(),
+      description: description.trim() || undefined,
+      permissionKeys: Array.from(selected),
+    }
     const result =
       mode === "create"
-        ? await createRoleAction({
-            name: name.trim(),
-            description: description.trim() || undefined,
-            permissionKeys: Array.from(selected),
-          })
-        : await updateRoleAction(role?.id ?? "", {
-            name: name.trim(),
-            description: description.trim() || undefined,
-            permissionKeys: Array.from(selected),
-          })
-    setIsSubmitting(false)
+        ? await createMutation.mutateAsync(payload)
+        : await updateMutation.mutateAsync(payload)
 
     if ("error" in result) {
       toast.error(result.error)
@@ -72,7 +81,7 @@ export function RoleFormSheet({ mode, role, groupedPermissions, onOpenChange }: 
     }
 
     toast.success(mode === "create" ? "Role created" : "Role updated")
-    router.refresh()
+    await queryClient.invalidateQueries({ queryKey: roleKeys.all })
     onOpenChange(false)
   }
 

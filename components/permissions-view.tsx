@@ -1,12 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { ChevronRightIcon, EllipsisVerticalIcon, PlusIcon } from "lucide-react"
 
-import type { GroupedPermissions, ModuleDefinition, Permission } from "@/lib/api"
+import type { Permission } from "@/lib/api"
 import { deletePermissionAction } from "@/app/dashboard/permissions/actions"
+import { permissionKeys, permissionsGroupedQueryOptions } from "@/lib/queries/permissions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -31,22 +32,21 @@ import { PermissionFormSheet } from "@/components/permission-form-sheet"
  * isSystem protection in permission.service.ts.
  */
 export function PermissionsView({
-  groups,
-  modules,
   canCreate,
   canEdit,
   canDelete,
 }: {
-  groups: GroupedPermissions[]
-  modules: ModuleDefinition[]
   canCreate: boolean
   canEdit: boolean
   canDelete: boolean
 }) {
-  const router = useRouter()
+  const queryClient = useQueryClient()
+  const { data: groups = [], isPending, isError, error } = useQuery(permissionsGroupedQueryOptions())
   const [openModules, setOpenModules] = React.useState<Set<string>>(new Set())
   const [creating, setCreating] = React.useState(false)
   const [editing, setEditing] = React.useState<Permission | null>(null)
+
+  const deleteMutation = useMutation({ mutationFn: deletePermissionAction })
 
   const toggleModule = (key: string) => {
     setOpenModules((prev) => {
@@ -59,13 +59,21 @@ export function PermissionsView({
 
   const handleDelete = async (permission: Permission) => {
     if (!window.confirm(`Delete permission "${permission.label}" (${permission.key})?`)) return
-    const result = await deletePermissionAction(permission.id)
+    const result = await deleteMutation.mutateAsync(permission.id)
     if ("error" in result) {
       toast.error(result.error)
       return
     }
     toast.success("Permission deleted")
-    router.refresh()
+    await queryClient.invalidateQueries({ queryKey: permissionKeys.all })
+  }
+
+  if (isError) {
+    return (
+      <p className="text-sm text-destructive">
+        Failed to load permissions: {error instanceof Error ? error.message : "Unknown error"}
+      </p>
+    )
   }
 
   return (
@@ -78,6 +86,8 @@ export function PermissionsView({
           </Button>
         </div>
       )}
+
+      {isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
 
       <div className="flex flex-col gap-2">
         {groups.map((group) => {
@@ -166,7 +176,6 @@ export function PermissionsView({
 
       {creating && (
         <PermissionFormSheet
-          modules={modules}
           onOpenChange={(open) => {
             if (!open) setCreating(false)
           }}

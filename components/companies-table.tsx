@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   flexRender,
   getCoreRowModel,
@@ -11,9 +12,10 @@ import {
 import { toast } from "sonner"
 import { PlusIcon, EllipsisVerticalIcon } from "lucide-react"
 
-import type { Company, PaginatedCompanies } from "@/lib/api"
+import type { Company } from "@/lib/api"
 import { deactivateCompanyAction } from "@/app/dashboard/companies/actions"
 import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { companyKeys, companiesListQueryOptions } from "@/lib/queries/companies"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -37,21 +39,46 @@ import {
 import { CompanyFormSheet } from "@/components/company-form-sheet"
 
 export function CompaniesTable({
-  initialData,
   initialSearch,
   initialShowInactive,
+  initialCompanyId,
+  canCreate,
+  canEdit,
+  canDelete,
 }: {
-  initialData: PaginatedCompanies
   initialSearch: string
   initialShowInactive: boolean
+  // Cookie-derived (see lib/company-cookie.ts), synchronously known on the
+  // very first render. Used until the Zustand store's async
+  // encrypted-localStorage rehydration finishes — same pattern as
+  // components/users-table.tsx and components/company-switcher.tsx.
+  initialCompanyId?: string
+  canCreate: boolean
+  canEdit: boolean
+  canDelete: boolean
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const selectedCompany = useCompanyContextStore((state) => state.selectedCompany)
+  const queryClient = useQueryClient()
+  const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
+  const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
+  const selectedCompanyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
   const [search, setSearch] = React.useState(initialSearch)
   const [sheetState, setSheetState] = React.useState<
     { mode: "create" } | { mode: "edit"; company: Company } | null
   >(null)
+
+  const urlSearch = searchParams.get("search") ?? undefined
+  const page = Number(searchParams.get("page") ?? "1")
+  const isActive = searchParams.get("isActive") === "false" ? false : undefined
+  const listParams = { search: urlSearch, isActive, page, limit: 20 }
+
+  const { data, isPending, isError, error } = useQuery({
+    ...companiesListQueryOptions(listParams),
+    placeholderData: keepPreviousData,
+  })
+
+  const deactivateMutation = useMutation({ mutationFn: deactivateCompanyAction })
 
   const pushParams = (updates: Record<string, string | undefined>) => {
     const next = new URLSearchParams(searchParams.toString())
@@ -67,15 +94,16 @@ export function CompaniesTable({
       if (!window.confirm(`Deactivate "${company.name}"? It will be hidden from the active list.`)) {
         return
       }
-      const result = await deactivateCompanyAction(company.id)
+      const result = await deactivateMutation.mutateAsync(company.id)
       if ("error" in result) {
         toast.error(result.error)
         return
       }
       toast.success(`${company.name} deactivated`)
-      router.refresh()
+      await queryClient.invalidateQueries({ queryKey: companyKeys.all })
     },
-    [router]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deactivateMutation]
   )
 
   const columns = React.useMemo<ColumnDef<Company>[]>(
@@ -109,6 +137,16 @@ export function CompaniesTable({
         ),
       },
       {
+        accessorKey: "emailDomain",
+        header: "Email domain",
+        cell: ({ row }) =>
+          row.original.emailDomain ? (
+            <Badge variant="outline">{row.original.emailDomain}</Badge>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          ),
+      },
+      {
         accessorKey: "isActive",
         header: "Status",
         cell: ({ row }) => (
@@ -117,45 +155,57 @@ export function CompaniesTable({
           </Badge>
         ),
       },
-      {
-        id: "actions",
-        cell: ({ row }) => (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon" className="text-muted-foreground" />}
-            >
-              <EllipsisVerticalIcon />
-              <span className="sr-only">Open menu</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-40">
-              <DropdownMenuItem
-                onClick={() => setSheetState({ mode: "edit", company: row.original })}
-              >
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => void handleDeactivate(row.original)}
-              >
-                Deactivate
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ),
-      },
+      // Only present at all if there's at least one action to offer — unlike
+      // roles-table.tsx's equivalent column, there's no permission-free
+      // filler item (e.g. "View users") to keep the dropdown non-empty here.
+      ...(canEdit || canDelete
+        ? [
+            {
+              id: "actions",
+              cell: ({ row }: { row: { original: Company } }) => (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={<Button variant="ghost" size="icon" className="text-muted-foreground" />}
+                  >
+                    <EllipsisVerticalIcon />
+                    <span className="sr-only">Open menu</span>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-40">
+                    {canEdit && (
+                      <DropdownMenuItem
+                        onClick={() => setSheetState({ mode: "edit", company: row.original })}
+                      >
+                        Edit
+                      </DropdownMenuItem>
+                    )}
+                    {canDelete && (
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => void handleDeactivate(row.original)}
+                      >
+                        Deactivate
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ),
+            },
+          ]
+        : []),
     ],
-    [handleDeactivate]
+    [handleDeactivate, canEdit, canDelete]
   )
 
+  const items = data?.items ?? []
+
   // Global switcher selection filters the currently loaded page client-side
-  // — it doesn't touch the URL or the server fetch (see company-switcher.tsx
-  // and the company-context store for why).
+  // — it doesn't touch the URL or the query key (see company-switcher.tsx
+  // and the company-context store for why: this page already has the whole
+  // small, superadmin-only company list loaded, so there's no server round
+  // trip to save by turning this into a query param too).
   const visibleItems = React.useMemo(
-    () =>
-      selectedCompany
-        ? initialData.items.filter((c) => c.id === selectedCompany.id)
-        : initialData.items,
-    [initialData.items, selectedCompany]
+    () => (selectedCompanyId ? items.filter((c) => c.id === selectedCompanyId) : items),
+    [items, selectedCompanyId]
   )
 
   const table = useReactTable({
@@ -164,7 +214,17 @@ export function CompaniesTable({
     getCoreRowModel: getCoreRowModel(),
   })
 
-  const totalPages = Math.max(1, Math.ceil(initialData.total / initialData.limit))
+  const total = data?.total ?? 0
+  const limit = data?.limit ?? 20
+  const totalPages = Math.max(1, Math.ceil(total / limit))
+
+  if (isError) {
+    return (
+      <p className="text-sm text-destructive">
+        Failed to load companies: {error instanceof Error ? error.message : "Unknown error"}
+      </p>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -200,10 +260,12 @@ export function CompaniesTable({
             Show inactive
           </Label>
         </form>
-        <Button size="sm" onClick={() => setSheetState({ mode: "create" })}>
-          <PlusIcon data-icon="inline-start" />
-          Add Company
-        </Button>
+        {canCreate && (
+          <Button size="sm" onClick={() => setSheetState({ mode: "create" })}>
+            <PlusIcon data-icon="inline-start" />
+            Add Company
+          </Button>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-lg border">
@@ -222,7 +284,13 @@ export function CompaniesTable({
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.length ? (
+            {isPending ? (
+              <TableRow>
+                <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
+                  Loading…
+                </TableCell>
+              </TableRow>
+            ) : table.getRowModel().rows.length ? (
               table.getRowModel().rows.map((row) => (
                 <TableRow key={row.id}>
                   {row.getVisibleCells().map((cell) => (
@@ -245,22 +313,22 @@ export function CompaniesTable({
 
       <div className="flex items-center justify-between">
         <div className="text-sm text-muted-foreground">
-          Page {initialData.page} of {totalPages} ({initialData.total} total)
+          Page {data?.page ?? page} of {totalPages} ({total} total)
         </div>
         <div className="flex gap-2">
           <Button
             variant="outline"
             size="sm"
-            disabled={initialData.page <= 1}
-            onClick={() => pushParams({ page: String(initialData.page - 1) })}
+            disabled={page <= 1}
+            onClick={() => pushParams({ page: String(page - 1) })}
           >
             Previous
           </Button>
           <Button
             variant="outline"
             size="sm"
-            disabled={initialData.page >= totalPages}
-            onClick={() => pushParams({ page: String(initialData.page + 1) })}
+            disabled={page >= totalPages}
+            onClick={() => pushParams({ page: String(page + 1) })}
           >
             Next
           </Button>

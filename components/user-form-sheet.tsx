@@ -1,11 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { Company, Role, User } from "@/lib/api"
+import type { Role, User } from "@/lib/api"
 import { createUserAction, updateUserAction } from "@/app/dashboard/users/actions"
+import { companiesListQueryOptions } from "@/lib/queries/companies"
+import { userKeys } from "@/lib/queries/users"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -29,22 +31,33 @@ interface UserFormSheetProps {
   mode: "create" | "edit"
   user?: User
   roles: Role[]
-  // Only passed (and only rendered) for a superadmin actor — everyone else's
-  // new users are always scoped to their own company server-side regardless
-  // of what's submitted here (see createUser in user.service.ts).
-  companies?: Company[]
+  // Only a Super Admin can assign a company at creation time — everyone
+  // else's new users are always scoped to their own company server-side
+  // regardless of what's submitted here (see createUser in user.service.ts).
+  isSuperAdmin: boolean
   onOpenChange: (open: boolean) => void
 }
 
-export function UserFormSheet({ mode, user, roles, companies, onOpenChange }: UserFormSheetProps) {
-  const router = useRouter()
+export function UserFormSheet({ mode, user, roles, isSuperAdmin, onOpenChange }: UserFormSheetProps) {
+  const queryClient = useQueryClient()
+  const { data: companiesData } = useQuery({
+    ...companiesListQueryOptions({ limit: 100 }),
+    enabled: isSuperAdmin && mode === "create",
+  })
+  const companies = companiesData?.items
+
   const [email, setEmail] = React.useState(user?.email ?? "")
   const [password, setPassword] = React.useState("")
   const [name, setName] = React.useState(user?.name ?? "")
   const [roleId, setRoleId] = React.useState<string | null>(user?.roleId ?? null)
   const [companyId, setCompanyId] = React.useState<string | null>(user?.companyId ?? null)
   const [fieldError, setFieldError] = React.useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = React.useState(false)
+
+  const createMutation = useMutation({ mutationFn: createUserAction })
+  const updateMutation = useMutation({
+    mutationFn: (data: { name: string }) => updateUserAction(user?.id ?? "", data),
+  })
+  const isSubmitting = createMutation.isPending || updateMutation.isPending
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -65,18 +78,16 @@ export function UserFormSheet({ mode, user, roles, companies, onOpenChange }: Us
     }
     setFieldError(null)
 
-    setIsSubmitting(true)
     const result =
       mode === "create"
-        ? await createUserAction({
+        ? await createMutation.mutateAsync({
             email: email.trim().toLowerCase(),
             password,
             name: name.trim(),
             roleId,
-            companyId: companies ? companyId : undefined,
+            companyId: isSuperAdmin ? companyId : undefined,
           })
-        : await updateUserAction(user?.id ?? "", { name: name.trim() })
-    setIsSubmitting(false)
+        : await updateMutation.mutateAsync({ name: name.trim() })
 
     if ("error" in result) {
       toast.error(result.error)
@@ -84,7 +95,7 @@ export function UserFormSheet({ mode, user, roles, companies, onOpenChange }: Us
     }
 
     toast.success(mode === "create" ? "User created" : "User updated")
-    router.refresh()
+    await queryClient.invalidateQueries({ queryKey: userKeys.all })
     onOpenChange(false)
   }
 
@@ -131,6 +142,16 @@ export function UserFormSheet({ mode, user, roles, companies, onOpenChange }: Us
                 <Select
                   value={roleId ?? "none"}
                   onValueChange={(value) => setRoleId(value === "none" ? null : value)}
+                  // See components/user-company-sheet.tsx's comment on this
+                  // same prop — Base UI's Select can't resolve the trigger's
+                  // label from a value alone until the matching SelectItem
+                  // has actually mounted (i.e. the popup's been opened
+                  // once), so an already-set initial value would otherwise
+                  // render as the raw id/"none" instead of its label.
+                  items={[
+                    { label: "No role", value: "none" },
+                    ...roles.map((role) => ({ label: role.name, value: role.id })),
+                  ]}
                 >
                   <SelectTrigger id="user-role" className="w-full">
                     <SelectValue />
@@ -145,12 +166,16 @@ export function UserFormSheet({ mode, user, roles, companies, onOpenChange }: Us
                   </SelectContent>
                 </Select>
               </div>
-              {companies && (
+              {isSuperAdmin && companies && (
                 <div className="flex flex-col gap-3">
                   <Label htmlFor="user-company">Company</Label>
                   <Select
                     value={companyId ?? "none"}
                     onValueChange={(value) => setCompanyId(value === "none" ? null : value)}
+                    items={[
+                      { label: "None", value: "none" },
+                      ...companies.map((company) => ({ label: company.name, value: company.id })),
+                    ]}
                   >
                     <SelectTrigger id="user-company" className="w-full">
                       <SelectValue />

@@ -1,11 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { Company } from "@/lib/api"
 import { createCompanyAction, updateCompanyAction } from "@/app/dashboard/companies/actions"
+import { companyKeys } from "@/lib/queries/companies"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -22,6 +23,12 @@ import { Textarea } from "@/components/ui/textarea"
 
 const ALLOWED_LOGO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/svg+xml"]
 const MAX_LOGO_SIZE_BYTES = 2 * 1024 * 1024
+// Mirrors apis/src/modules/company/company.schema.ts's DOMAIN_REGEX — kept
+// in sync manually since frontend and backend are separate packages here.
+// This is just a fast-feedback client-side check; the backend re-validates
+// regardless, so a mismatch here can only ever be "form let something
+// through that the API then rejects," never a security gap.
+const DOMAIN_REGEX = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i
 
 interface CompanyFormSheetProps {
   mode: "create" | "edit"
@@ -30,14 +37,20 @@ interface CompanyFormSheetProps {
 }
 
 export function CompanyFormSheet({ mode, company, onOpenChange }: CompanyFormSheetProps) {
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const [name, setName] = React.useState(company?.name ?? "")
   const [address, setAddress] = React.useState(company?.address ?? "")
   const [prefix, setPrefix] = React.useState(company?.prefix ?? "")
+  const [emailDomain, setEmailDomain] = React.useState(company?.emailDomain ?? "")
   const [logoFile, setLogoFile] = React.useState<File | null>(null)
   const [logoPreview, setLogoPreview] = React.useState<string | null>(company?.logoUrl ?? null)
   const [fieldError, setFieldError] = React.useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = React.useState(false)
+
+  const createMutation = useMutation({ mutationFn: createCompanyAction })
+  const updateMutation = useMutation({
+    mutationFn: (form: FormData) => updateCompanyAction(company?.id ?? "", form),
+  })
+  const isSubmitting = createMutation.isPending || updateMutation.isPending
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -76,20 +89,25 @@ export function CompanyFormSheet({ mode, company, onOpenChange }: CompanyFormShe
       setFieldError("Prefix must be 2-8 alphanumeric characters")
       return
     }
+    const trimmedDomain = emailDomain.trim().toLowerCase()
+    if (trimmedDomain && !DOMAIN_REGEX.test(trimmedDomain)) {
+      setFieldError("Email domain must be a valid domain, e.g. example.com")
+      return
+    }
     setFieldError(null)
 
     const form = new FormData()
     form.set("name", name.trim())
     form.set("address", address.trim())
     form.set("prefix", prefix.trim().toUpperCase())
+    // Always sent, even empty — an empty string tells the backend to clear
+    // a previously-set domain (see company.schema.ts's null-to-clear
+    // semantics), same convention as every other field here.
+    form.set("emailDomain", trimmedDomain)
     if (logoFile) form.set("logo", logoFile)
 
-    setIsSubmitting(true)
     const result =
-      mode === "create"
-        ? await createCompanyAction(form)
-        : await updateCompanyAction(company?.id ?? "", form)
-    setIsSubmitting(false)
+      mode === "create" ? await createMutation.mutateAsync(form) : await updateMutation.mutateAsync(form)
 
     if ("error" in result) {
       toast.error(result.error)
@@ -97,7 +115,7 @@ export function CompanyFormSheet({ mode, company, onOpenChange }: CompanyFormShe
     }
 
     toast.success(mode === "create" ? "Company created" : "Company updated")
-    router.refresh()
+    await queryClient.invalidateQueries({ queryKey: companyKeys.all })
     onOpenChange(false)
   }
 
@@ -135,6 +153,21 @@ export function CompanyFormSheet({ mode, company, onOpenChange }: CompanyFormShe
               maxLength={8}
               required
             />
+          </div>
+          <div className="flex flex-col gap-3">
+            <Label htmlFor="company-email-domain">
+              Email domain (optional)
+            </Label>
+            <Input
+              id="company-email-domain"
+              placeholder="example.com"
+              value={emailDomain}
+              onChange={(e) => setEmailDomain(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              A Google sign-in from this domain automatically joins this company. Leave empty to
+              only add users here manually.
+            </p>
           </div>
           <div className="flex flex-col gap-3">
             <Label htmlFor="company-logo">

@@ -1,11 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { GroupedPermissions, User } from "@/lib/api"
+import type { User } from "@/lib/api"
 import { setUserDirectPermissionsAction } from "@/app/dashboard/users/actions"
+import { permissionsGroupedQueryOptions } from "@/lib/queries/permissions"
+import { userKeys } from "@/lib/queries/users"
 import { Button } from "@/components/ui/button"
 import { DirectPermissionPicker, type DirectEffect } from "@/components/direct-permission-picker"
 import {
@@ -19,27 +21,28 @@ import {
 
 export function UserDirectPermissionsSheet({
   user,
-  groupedPermissions,
   onOpenChange,
 }: {
   user: User
-  groupedPermissions: GroupedPermissions[]
   onOpenChange: (open: boolean) => void
 }) {
-  const router = useRouter()
+  const queryClient = useQueryClient()
+  const { data: groupedPermissions = [] } = useQuery(permissionsGroupedQueryOptions())
   const [entries, setEntries] = React.useState<Map<string, DirectEffect>>(
     () => new Map(user.directPermissions.map((e) => [e.permissionKey, e.effect]))
   )
-  const [isSubmitting, setIsSubmitting] = React.useState(false)
+
+  const setDirectPermissionsMutation = useMutation({
+    mutationFn: (directPermissions: { permissionKey: string; effect: DirectEffect }[]) =>
+      setUserDirectPermissionsAction(user.id, directPermissions),
+  })
 
   const handleSubmit = async () => {
-    setIsSubmitting(true)
     const directPermissions = Array.from(entries, ([permissionKey, effect]) => ({
       permissionKey,
       effect,
     }))
-    const result = await setUserDirectPermissionsAction(user.id, directPermissions)
-    setIsSubmitting(false)
+    const result = await setDirectPermissionsMutation.mutateAsync(directPermissions)
 
     if ("error" in result) {
       toast.error(result.error)
@@ -47,7 +50,7 @@ export function UserDirectPermissionsSheet({
     }
 
     toast.success(`Direct permissions updated for ${user.name}`)
-    router.refresh()
+    await queryClient.invalidateQueries({ queryKey: userKeys.all })
     onOpenChange(false)
   }
 
@@ -65,8 +68,8 @@ export function UserDirectPermissionsSheet({
           <DirectPermissionPicker groups={groupedPermissions} entries={entries} onChange={setEntries} />
         </div>
         <SheetFooter>
-          <Button onClick={() => void handleSubmit()} disabled={isSubmitting}>
-            {isSubmitting ? "Saving…" : "Save"}
+          <Button onClick={() => void handleSubmit()} disabled={setDirectPermissionsMutation.isPending}>
+            {setDirectPermissionsMutation.isPending ? "Saving…" : "Save"}
           </Button>
         </SheetFooter>
       </SheetContent>

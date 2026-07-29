@@ -25,12 +25,31 @@ import { ChevronsUpDownIcon, Building2Icon } from "lucide-react"
 // users-table.tsx) each subscribe to that store directly and react to
 // changes themselves, so switching company here doesn't need to know or
 // care which page is currently open.
-export function CompanySwitcher({ companies }: { companies: Company[] }) {
-  const activeCompany = useCompanyContextStore((state) => state.selectedCompany)
-  const setSelectedCompany = useCompanyContextStore((state) => state.setSelectedCompany)
+export function CompanySwitcher({
+  companies,
+  initialCompanyId,
+}: {
+  companies: Company[]
+  // Cookie-derived (see lib/company-cookie.ts, app/dashboard/layout.tsx),
+  // synchronously known on the very first render/reload. The Zustand store
+  // below only becomes trustworthy once `hasHydrated` flips to `true` — its
+  // encrypted-localStorage read is asynchronous, so trusting it immediately
+  // would render "All Companies" for a moment on every reload, then jump to
+  // the real selection once hydration finishes. Using this prop until then
+  // is the same fix already applied to components/users-table.tsx.
+  initialCompanyId?: string
+}) {
+  const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
+  const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
+  const setSelectedCompanyId = useCompanyContextStore((state) => state.setSelectedCompanyId)
+  const selectedCompanyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
+  // Looked up from the `companies` prop (already fully loaded server-side —
+  // see app/dashboard/layout.tsx) rather than persisted itself, so there's
+  // no risk of a stale cached name/logo drifting from the source of truth.
+  const activeCompany = companies.find((c) => c.id === selectedCompanyId) ?? null
 
-  const selectCompany = (company: Company | null) => {
-    setSelectedCompany(company)
+  const selectCompany = (companyId: string | null) => {
+    setSelectedCompanyId(companyId)
   }
 
   return (
@@ -75,7 +94,7 @@ export function CompanySwitcher({ companies }: { companies: Company[] }) {
               {companies.map((company) => (
                 <DropdownMenuItem
                   key={company.id}
-                  onClick={() => selectCompany(company)}
+                  onClick={() => selectCompany(company.id)}
                   className="gap-2 p-2"
                 >
                   <Avatar className="size-6 rounded-md">

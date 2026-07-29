@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 
 import { CompanySwitcher } from "@/components/company-switcher"
 import { NavUser } from "@/components/nav-user"
@@ -26,7 +27,14 @@ import {
   UsersIcon,
 } from "lucide-react"
 
+// Companies is permission-gated like every other item here (company.view) —
+// not a hardcoded isSuperAdmin check. A Super Admin sees every company on
+// /dashboard/companies (has() always returns true for them — see
+// lib/permissions.tsx); anyone else with company.view sees the same page,
+// scoped server-side to just their own company (see
+// apis/src/modules/company/company.service.ts's listCompanies).
 const ADMIN_NAV_ITEMS = [
+  { href: "/dashboard/companies", label: "Companies", icon: Building2Icon, permission: "company.view" },
   { href: "/dashboard/users", label: "Users", icon: UsersIcon, permission: "users.view" },
   { href: "/dashboard/roles", label: "Roles", icon: ShieldIcon, permission: "roles.view" },
   {
@@ -40,10 +48,12 @@ const ADMIN_NAV_ITEMS = [
 export function AppSidebar({
   user,
   companies,
+  initialCompanyId,
   ...props
 }: React.ComponentProps<typeof Sidebar> & {
   user: { name: string; email: string; avatar: string; isSuperAdmin: boolean }
   companies?: Company[]
+  initialCompanyId?: string
 }) {
   const { isSuperAdmin, has } = usePermission()
   const visibleAdminItems = ADMIN_NAV_ITEMS.filter((item) => has(item.permission))
@@ -53,11 +63,11 @@ export function AppSidebar({
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
         {user.isSuperAdmin ? (
-          <CompanySwitcher companies={companies ?? []} />
+          <CompanySwitcher companies={companies ?? []} initialCompanyId={initialCompanyId} />
         ) : (
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton size="lg" render={<a href="/dashboard" />}>
+              <SidebarMenuButton size="lg" render={<Link href="/dashboard" />}>
                 <div className="flex aspect-square size-10 shrink-0 items-center justify-center">
                   <img
                     src="/webcastle-logo.png"
@@ -79,7 +89,7 @@ export function AppSidebar({
           <SidebarGroupLabel>Platform</SidebarGroupLabel>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton render={<a href="/dashboard" />}>
+              <SidebarMenuButton render={<Link href="/dashboard" />}>
                 <LayoutDashboardIcon />
                 <span>Dashboard</span>
               </SidebarMenuButton>
@@ -90,17 +100,9 @@ export function AppSidebar({
           <SidebarGroup>
             <SidebarGroupLabel>Admin</SidebarGroupLabel>
             <SidebarMenu>
-              {isSuperAdmin && (
-                <SidebarMenuItem>
-                  <SidebarMenuButton render={<a href="/dashboard/companies" />}>
-                    <Building2Icon />
-                    <span>Companies</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              )}
               {visibleAdminItems.map((item) => (
                 <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton render={<a href={item.href} />}>
+                  <SidebarMenuButton render={<Link href={item.href} />}>
                     <item.icon />
                     <span>{item.label}</span>
                   </SidebarMenuButton>

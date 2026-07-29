@@ -1,10 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { toast } from "sonner"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 
-import type { PaginatedUsers, Role } from "@/lib/api"
-import { getRoleUsersAction } from "@/app/dashboard/roles/actions"
+import type { Role } from "@/lib/api"
+import { roleUsersQueryOptions } from "@/lib/queries/roles"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -23,26 +23,12 @@ export function RoleUsersSheet({
   role: Role
   onOpenChange: (open: boolean) => void
 }) {
-  const [data, setData] = React.useState<PaginatedUsers | null>(null)
   const [page, setPage] = React.useState(1)
-  const [isLoading, setIsLoading] = React.useState(true)
 
-  React.useEffect(() => {
-    let cancelled = false
-    setIsLoading(true)
-    void getRoleUsersAction(role.id, page).then((result) => {
-      if (cancelled) return
-      setIsLoading(false)
-      if ("error" in result) {
-        toast.error(result.error)
-        return
-      }
-      setData(result.data)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [role.id, page])
+  const { data, isPending, isError, error } = useQuery({
+    ...roleUsersQueryOptions(role.id, page),
+    placeholderData: keepPreviousData,
+  })
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1
 
@@ -56,8 +42,13 @@ export function RoleUsersSheet({
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-1 flex-col gap-2 overflow-y-auto px-6">
-          {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-          {!isLoading && data?.items.length === 0 && (
+          {isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
+          {isError && (
+            <p className="text-sm text-destructive">
+              Failed to load users: {error instanceof Error ? error.message : "Unknown error"}
+            </p>
+          )}
+          {!isPending && data?.items.length === 0 && (
             <p className="text-sm text-muted-foreground">No users are assigned to this role.</p>
           )}
           {data?.items.map((user) => (

@@ -1,10 +1,9 @@
 "use client"
 
-import * as React from "react"
-import { toast } from "sonner"
+import { useQuery } from "@tanstack/react-query"
 
-import type { EffectivePermissions, User } from "@/lib/api"
-import { getUserEffectivePermissionsAction } from "@/app/dashboard/users/actions"
+import type { User } from "@/lib/api"
+import { userEffectivePermissionsQueryOptions } from "@/lib/queries/users"
 import { Badge } from "@/components/ui/badge"
 import {
   Sheet,
@@ -14,7 +13,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 
-/** Read-only "what can this user actually do right now" view — the same computation apis/src/core/rbac.ts's computeEffectivePermissions produces, fetched fresh (no cache to go stale). */
+/** Read-only "what can this user actually do right now" view — the same computation apis/src/core/rbac.ts's computeEffectivePermissions produces, fetched fresh (no cache to go stale) each time this sheet opens. */
 export function UserEffectivePermissionsSheet({
   user,
   onOpenChange,
@@ -22,24 +21,7 @@ export function UserEffectivePermissionsSheet({
   user: User
   onOpenChange: (open: boolean) => void
 }) {
-  const [data, setData] = React.useState<EffectivePermissions | null>(null)
-  const [isLoading, setIsLoading] = React.useState(true)
-
-  React.useEffect(() => {
-    let cancelled = false
-    void getUserEffectivePermissionsAction(user.id).then((result) => {
-      if (cancelled) return
-      setIsLoading(false)
-      if ("error" in result) {
-        toast.error(result.error)
-        return
-      }
-      setData(result.data)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [user.id])
+  const { data, isPending, isError, error } = useQuery(userEffectivePermissionsQueryOptions(user.id))
 
   return (
     <Sheet open onOpenChange={onOpenChange}>
@@ -51,7 +33,13 @@ export function UserEffectivePermissionsSheet({
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-6">
-          {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+          {isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
+          {isError && (
+            <p className="text-sm text-destructive">
+              Failed to load effective permissions:{" "}
+              {error instanceof Error ? error.message : "Unknown error"}
+            </p>
+          )}
           {data?.isSuperAdmin && (
             <Badge>Super Admin — unrestricted access to every module</Badge>
           )}

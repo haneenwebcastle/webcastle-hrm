@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   flexRender,
   getCoreRowModel,
@@ -11,8 +12,9 @@ import {
 import { toast } from "sonner"
 import { EllipsisVerticalIcon, PlusIcon } from "lucide-react"
 
-import type { GroupedPermissions, PaginatedRoles, Role } from "@/lib/api"
+import type { Role } from "@/lib/api"
 import { deleteRoleAction, duplicateRoleAction } from "@/app/dashboard/roles/actions"
+import { roleKeys, rolesListQueryOptions } from "@/lib/queries/roles"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -36,29 +38,46 @@ import {
 } from "@/components/ui/table"
 
 interface RolesTableProps {
-  initialData: PaginatedRoles
   initialSearch: string
-  groupedPermissions: GroupedPermissions[]
   canManage: boolean
   canDelete: boolean
 }
 
-export function RolesTable({
-  initialData,
-  initialSearch,
-  groupedPermissions,
-  canManage,
-  canDelete,
-}: RolesTableProps) {
+export function RolesTable({ initialSearch, canManage, canDelete }: RolesTableProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const queryClient = useQueryClient()
   const [search, setSearch] = React.useState(initialSearch)
   const [sheetState, setSheetState] = React.useState<
     { mode: "create" } | { mode: "edit"; role: Role } | null
   >(null)
   const [usersSheetRole, setUsersSheetRole] = React.useState<Role | null>(null)
   const [reassignRole, setReassignRole] = React.useState<Role | null>(null)
-  const [isReassigning, setIsReassigning] = React.useState(false)
+
+  // URL is still the source of truth for filter/pagination state (per the
+  // project's state-management rules) — the difference from before is that
+  // *this* component now reads it directly and feeds it straight into
+  // useQuery's key, instead of the server round-tripping through a page
+  // re-render to hand back a new `initialData` prop.
+  const urlSearch = searchParams.get("search") ?? undefined
+  const page = Number(searchParams.get("page") ?? "1")
+  const listParams = { search: urlSearch, page, limit: 20 }
+
+  const { data, isPending, isError, error } = useQuery({
+    ...rolesListQueryOptions(listParams),
+    placeholderData: keepPreviousData,
+  })
+
+  const invalidateRoles = () => queryClient.invalidateQueries({ queryKey: roleKeys.all })
+
+  const deleteMutation = useMutation({
+    mutationFn: ({ id, reassignToRoleId }: { id: string; reassignToRoleId?: string }) =>
+      deleteRoleAction(id, reassignToRoleId),
+  })
+
+  const duplicateMutation = useMutation({
+    mutationFn: (id: string) => duplicateRoleAction(id),
+  })
 
   const pushParams = (updates: Record<string, string | undefined>) => {
     const next = new URLSearchParams(searchParams.toString())
@@ -72,7 +91,7 @@ export function RolesTable({
   const handleDelete = React.useCallback(
     async (role: Role) => {
       if (!window.confirm(`Delete "${role.name}"? This can't be undone.`)) return
-      const result = await deleteRoleAction(role.id)
+      const result = await deleteMutation.mutateAsync({ id: role.id })
       if ("error" in result) {
         // A 409 means users are still on this role — offer the reassign flow
         // instead of just showing the raw "N user(s) assigned…" error text.
@@ -84,39 +103,43 @@ export function RolesTable({
         return
       }
       toast.success(`${role.name} deleted`)
-      router.refresh()
+      await invalidateRoles()
     },
-    [router]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deleteMutation]
   )
 
   const handleReassignConfirm = React.useCallback(
     async (targetRoleId: string) => {
       if (!reassignRole) return
-      setIsReassigning(true)
-      const result = await deleteRoleAction(reassignRole.id, targetRoleId)
-      setIsReassigning(false)
+      const result = await deleteMutation.mutateAsync({
+        id: reassignRole.id,
+        reassignToRoleId: targetRoleId,
+      })
       if ("error" in result) {
         toast.error(result.error)
         return
       }
       toast.success(`${reassignRole.name} deleted and users reassigned`)
       setReassignRole(null)
-      router.refresh()
+      await invalidateRoles()
     },
-    [reassignRole, router]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [reassignRole, deleteMutation]
   )
 
   const handleDuplicate = React.useCallback(
     async (role: Role) => {
-      const result = await duplicateRoleAction(role.id)
+      const result = await duplicateMutation.mutateAsync(role.id)
       if ("error" in result) {
         toast.error(result.error)
         return
       }
       toast.success(`Duplicated "${role.name}"`)
-      router.refresh()
+      await invalidateRoles()
     },
-    [router]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [duplicateMutation]
   )
 
   const columns = React.useMemo<ColumnDef<Role>[]>(
@@ -200,16 +223,25 @@ export function RolesTable({
     [canManage, canDelete, handleDelete, handleDuplicate]
   )
 
+  const items = data?.items ?? []
   const table = useReactTable({
-    data: initialData.items,
+    data: items,
     columns,
     getCoreRowModel: getCoreRowModel(),
   })
 
-  const totalPages = Math.max(1, Math.ceil(initialData.total / initialData.limit))
-  const otherRoles = reassignRole
-    ? initialData.items.filter((r) => r.id !== reassignRole.id && !r.isSuperAdmin)
-    : []
+  const total = data?.total ?? 0
+  const limit = data?.limit ?? 20
+  const totalPages = Math.max(1, Math.ceil(total / limit))
+  const otherRoles = reassignRole ? items.filter((r) => r.id !== reassignRole.id && !r.isSuperAdmin) : []
+
+  if (isError) {
+    return (
+      <p className="text-sm text-destructive">
+        Failed to load roles: {error instanceof Error ? error.message : "Unknown error"}
+      </p>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -259,7 +291,13 @@ export function RolesTable({
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.length ? (
+            {isPending ? (
+              <TableRow>
+                <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
+                  Loading…
+                </TableCell>
+              </TableRow>
+            ) : table.getRowModel().rows.length ? (
               table.getRowModel().rows.map((row) => (
                 <TableRow key={row.id}>
                   {row.getVisibleCells().map((cell) => (
@@ -282,22 +320,22 @@ export function RolesTable({
 
       <div className="flex items-center justify-between">
         <div className="text-sm text-muted-foreground">
-          Page {initialData.page} of {totalPages} ({initialData.total} total)
+          Page {data?.page ?? page} of {totalPages} ({total} total)
         </div>
         <div className="flex gap-2">
           <Button
             variant="outline"
             size="sm"
-            disabled={initialData.page <= 1}
-            onClick={() => pushParams({ page: String(initialData.page - 1) })}
+            disabled={page <= 1}
+            onClick={() => pushParams({ page: String(page - 1) })}
           >
             Previous
           </Button>
           <Button
             variant="outline"
             size="sm"
-            disabled={initialData.page >= totalPages}
-            onClick={() => pushParams({ page: String(initialData.page + 1) })}
+            disabled={page >= totalPages}
+            onClick={() => pushParams({ page: String(page + 1) })}
           >
             Next
           </Button>
@@ -308,7 +346,6 @@ export function RolesTable({
         <RoleFormSheet
           mode={sheetState.mode}
           role={sheetState.mode === "edit" ? sheetState.role : undefined}
-          groupedPermissions={groupedPermissions}
           onOpenChange={(open) => {
             if (!open) setSheetState(null)
           }}
@@ -328,7 +365,7 @@ export function RolesTable({
         <RoleReassignSheet
           role={reassignRole}
           otherRoles={otherRoles}
-          isSubmitting={isReassigning}
+          isSubmitting={deleteMutation.isPending}
           onOpenChange={(open) => {
             if (!open) setReassignRole(null)
           }}

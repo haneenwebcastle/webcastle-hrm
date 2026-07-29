@@ -80,6 +80,11 @@ export interface Company {
   address: string;
   prefix: string;
   logoUrl: string | null;
+  // Optional. When set, a first-time Google sign-in from this domain
+  // auto-joins this company — see apis/src/modules/auth/auth.service.ts's
+  // loginWithGoogle. Manual assignment on the Users page is unaffected
+  // either way.
+  emailDomain: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -435,6 +440,18 @@ export async function assignUserRole(
   return apiFetch<User>(`/users/${id}/role`, {
     method: "PATCH",
     body: JSON.stringify({ roleId }),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function assignUserCompany(
+  token: string,
+  id: string,
+  companyId: string | null
+): Promise<User> {
+  return apiFetch<User>(`/users/${id}/company`, {
+    method: "PATCH",
+    body: JSON.stringify({ companyId }),
     headers: { Authorization: `Bearer ${token}` },
   });
 }
