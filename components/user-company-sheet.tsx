@@ -17,13 +17,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 
 /**
  * Assigns/clears an *existing* user's company — the counterpart to picking
@@ -65,16 +66,16 @@ export function UserCompanySheet({
   }
 
   return (
-    <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent>
-        <SheetHeader>
-          <SheetTitle>Assign company — {user.name}</SheetTitle>
-          <SheetDescription>
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Assign company — {user.name}</DialogTitle>
+          <DialogDescription>
             If this user&apos;s current role only applies to a different company, it will be
             cleared automatically.
-          </SheetDescription>
-        </SheetHeader>
-        <div className="flex flex-col gap-3 px-6">
+          </DialogDescription>
+        </DialogHeader>
+        <div className="scrollbar-thin flex flex-1 flex-col gap-3 overflow-y-auto px-6 pb-6">
           <Select
             value={companyId ?? "none"}
             onValueChange={(value) => setCompanyId(value === "none" ? null : value)}
@@ -103,12 +104,13 @@ export function UserCompanySheet({
             </SelectContent>
           </Select>
         </div>
-        <SheetFooter>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button onClick={() => void handleSubmit()} disabled={assignMutation.isPending}>
             {assignMutation.isPending ? "Saving…" : "Save"}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

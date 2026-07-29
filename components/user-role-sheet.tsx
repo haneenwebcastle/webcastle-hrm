@@ -16,13 +16,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 
 /**
  * Assigns/clears a user's role. Self-demotion and last-Super-Admin
@@ -60,15 +61,15 @@ export function UserRoleSheet({
   }
 
   return (
-    <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent>
-        <SheetHeader>
-          <SheetTitle>Assign role — {user.name}</SheetTitle>
-          <SheetDescription>
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Assign role — {user.name}</DialogTitle>
+          <DialogDescription>
             Assigning the Super Admin role grants unrestricted access to every module.
-          </SheetDescription>
-        </SheetHeader>
-        <div className="flex flex-col gap-3 px-6">
+          </DialogDescription>
+        </DialogHeader>
+        <div className="scrollbar-thin flex flex-1 flex-col gap-3 overflow-y-auto px-6 pb-6">
           <Select
             value={roleId ?? "none"}
             onValueChange={(value) => setRoleId(value === "none" ? null : value)}
@@ -94,12 +95,13 @@ export function UserRoleSheet({
             </SelectContent>
           </Select>
         </div>
-        <SheetFooter>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button onClick={() => void handleSubmit()} disabled={assignMutation.isPending}>
             {assignMutation.isPending ? "Saving…" : "Save"}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

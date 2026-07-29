@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 
 import { CompanySwitcher } from "@/components/company-switcher"
 import { NavUser } from "@/components/nav-user"
@@ -59,6 +60,13 @@ export function AppSidebar({
   const visibleAdminItems = ADMIN_NAV_ITEMS.filter((item) => has(item.permission))
   const showAdminGroup = isSuperAdmin || visibleAdminItems.length > 0
 
+  const pathname = usePathname()
+  // Exact match for Dashboard (it'd otherwise match every /dashboard/* route
+  // as a prefix); prefix match for the rest so a detail/edit route nested
+  // under e.g. /dashboard/users still highlights "Users" as current.
+  const isNavItemActive = (href: string) =>
+    href === "/dashboard" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
+
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
@@ -89,7 +97,10 @@ export function AppSidebar({
           <SidebarGroupLabel>Platform</SidebarGroupLabel>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton render={<Link href="/dashboard" />}>
+              <SidebarMenuButton
+                isActive={isNavItemActive("/dashboard")}
+                render={<Link href="/dashboard" />}
+              >
                 <LayoutDashboardIcon />
                 <span>Dashboard</span>
               </SidebarMenuButton>
@@ -102,7 +113,10 @@ export function AppSidebar({
             <SidebarMenu>
               {visibleAdminItems.map((item) => (
                 <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton render={<Link href={item.href} />}>
+                  <SidebarMenuButton
+                    isActive={isNavItemActive(item.href)}
+                    render={<Link href={item.href} />}
+                  >
                     <item.icon />
                     <span>{item.label}</span>
                   </SidebarMenuButton>

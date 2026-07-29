@@ -27,8 +27,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   Table,
   TableBody,
@@ -37,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { SearchInput } from "@/components/search-input"
 import { UserCompanySheet } from "@/components/user-company-sheet"
 import { UserDirectPermissionsSheet } from "@/components/user-direct-permissions-sheet"
 import { UserEffectivePermissionsSheet } from "@/components/user-effective-permissions-sheet"
@@ -77,7 +76,6 @@ export function UsersTable({
   const queryClient = useQueryClient()
   const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
   const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
-  const [search, setSearch] = React.useState(initialSearch)
   const [formState, setFormState] = React.useState<
     { mode: "create" } | { mode: "edit"; user: User } | null
   >(null)
@@ -311,27 +309,11 @@ export function UsersTable({
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            pushParams({ search: search || undefined, page: undefined })
-          }}
-        >
-          <Label htmlFor="user-search" className="sr-only">
-            Search users
-          </Label>
-          <Input
-            id="user-search"
-            placeholder="Search by name or email"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-64"
-          />
-          <Button type="submit" variant="outline" size="sm">
-            Search
-          </Button>
-        </form>
+        <SearchInput
+          initialValue={initialSearch}
+          placeholder="Search by name or email"
+          aria-label="Search users"
+        />
         {canCreate && (
           <Button size="sm" onClick={() => setFormState({ mode: "create" })}>
             <PlusIcon data-icon="inline-start" />

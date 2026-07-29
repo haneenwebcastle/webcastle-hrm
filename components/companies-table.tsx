@@ -26,7 +26,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   Table,
@@ -37,6 +36,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { CompanyFormSheet } from "@/components/company-form-sheet"
+import { SearchInput } from "@/components/search-input"
 
 export function CompaniesTable({
   initialSearch,
@@ -63,7 +63,6 @@ export function CompaniesTable({
   const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
   const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
   const selectedCompanyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
-  const [search, setSearch] = React.useState(initialSearch)
   const [sheetState, setSheetState] = React.useState<
     { mode: "create" } | { mode: "edit"; company: Company } | null
   >(null)
@@ -73,7 +72,7 @@ export function CompaniesTable({
   const isActive = searchParams.get("isActive") === "false" ? false : undefined
   const listParams = { search: urlSearch, isActive, page, limit: 20 }
 
-  const { data, isPending, isError, error } = useQuery({
+  const { data, isPending, isFetching, isError, error } = useQuery({
     ...companiesListQueryOptions(listParams),
     placeholderData: keepPreviousData,
   })
@@ -229,27 +228,13 @@ export function CompaniesTable({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            pushParams({ search: search || undefined, page: undefined })
-          }}
-        >
-          <Label htmlFor="company-search" className="sr-only">
-            Search companies
-          </Label>
-          <Input
-            id="company-search"
+        <div className="flex items-center gap-2">
+          <SearchInput
+            initialValue={initialSearch}
             placeholder="Search by name or prefix"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-64"
+            aria-label="Search companies"
           />
-          <Button type="submit" variant="outline" size="sm">
-            Search
-          </Button>
-          <Label htmlFor="show-inactive" className="ml-2 flex items-center gap-2 text-sm">
+          <Label htmlFor="show-inactive" className="ml-2 flex items-center gap-2 text-sm whitespace-nowrap shrink-0">
             <Checkbox
               id="show-inactive"
               checked={initialShowInactive}
@@ -259,7 +244,7 @@ export function CompaniesTable({
             />
             Show inactive
           </Label>
-        </form>
+        </div>
         {canCreate && (
           <Button size="sm" onClick={() => setSheetState({ mode: "create" })}>
             <PlusIcon data-icon="inline-start" />
@@ -268,7 +253,11 @@ export function CompaniesTable({
         )}
       </div>
 
-      <div className="overflow-hidden rounded-lg border">
+      <div
+        className={`overflow-hidden rounded-lg border transition-opacity ${
+          isFetching && !isPending ? "opacity-60" : ""
+        }`}
+      >
         <Table>
           <TableHeader className="bg-muted">
             {table.getHeaderGroups().map((headerGroup) => (

@@ -13,13 +13,14 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RolePermissionPicker } from "@/components/role-permission-picker"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
 
 interface RoleFormSheetProps {
@@ -86,19 +87,19 @@ export function RoleFormSheet({ mode, role, onOpenChange }: RoleFormSheetProps) 
   }
 
   return (
-    <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent className="sm:max-w-lg">
-        <SheetHeader>
-          <SheetTitle>{mode === "create" ? "Add Role" : `Edit ${role?.name}`}</SheetTitle>
-          <SheetDescription>
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{mode === "create" ? "Add Role" : `Edit ${role?.name}`}</DialogTitle>
+          <DialogDescription>
             {isLocked
               ? "The Super Admin role is protected and can't be renamed, edited, or deleted."
               : "Pick which permissions this role grants across every module."}
-          </SheetDescription>
-        </SheetHeader>
+          </DialogDescription>
+        </DialogHeader>
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="flex flex-1 flex-col gap-4 overflow-y-auto px-6"
+          className="scrollbar-thin flex flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6"
         >
           <div className="flex flex-col gap-3">
             <Label htmlFor="role-name">Name</Label>
@@ -130,14 +131,17 @@ export function RoleFormSheet({ mode, role, onOpenChange }: RoleFormSheetProps) 
           </div>
           {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}
         </form>
-        <SheetFooter>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>
+            {isLocked ? "Close" : "Cancel"}
+          </DialogClose>
           {!isLocked && (
             <Button onClick={(e) => void handleSubmit(e)} disabled={isSubmitting}>
               {isSubmitting ? "Saving…" : "Save"}
             </Button>
           )}
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -11,13 +11,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
 
 export function PermissionEditSheet({
@@ -59,13 +60,13 @@ export function PermissionEditSheet({
   }
 
   return (
-    <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent>
-        <SheetHeader>
-          <SheetTitle>Edit Permission</SheetTitle>
-          <SheetDescription>{permission.key}</SheetDescription>
-        </SheetHeader>
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col gap-4 px-6">
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit Permission</DialogTitle>
+          <DialogDescription>{permission.key}</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(e) => void handleSubmit(e)} className="scrollbar-thin flex flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6">
           <div className="flex flex-col gap-3">
             <Label htmlFor="permission-edit-label">Label</Label>
             <Input id="permission-edit-label" value={label} onChange={(e) => setLabel(e.target.value)} required />
@@ -79,12 +80,13 @@ export function PermissionEditSheet({
             />
           </div>
         </form>
-        <SheetFooter>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button onClick={(e) => void handleSubmit(e)} disabled={updateMutation.isPending}>
             {updateMutation.isPending ? "Saving…" : "Save"}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

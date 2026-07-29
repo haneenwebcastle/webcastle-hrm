@@ -12,13 +12,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 
 /**
  * Shown when deleting a role fails because it still has users assigned
@@ -42,16 +43,16 @@ export function RoleReassignSheet({
   const [targetRoleId, setTargetRoleId] = React.useState<string | null>(null)
 
   return (
-    <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent>
-        <SheetHeader>
-          <SheetTitle>Reassign users before deleting &ldquo;{role.name}&rdquo;</SheetTitle>
-          <SheetDescription>
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Reassign users before deleting &ldquo;{role.name}&rdquo;</DialogTitle>
+          <DialogDescription>
             This role still has users assigned. Choose a role to move them to — they&apos;ll be
             reassigned and &ldquo;{role.name}&rdquo; will be deleted in a single step.
-          </SheetDescription>
-        </SheetHeader>
-        <div className="flex flex-col gap-3 px-6">
+          </DialogDescription>
+        </DialogHeader>
+        <div className="scrollbar-thin flex flex-1 flex-col gap-3 overflow-y-auto px-6 pb-6">
           <Select
             value={targetRoleId ?? undefined}
             onValueChange={(value) => setTargetRoleId(value)}
@@ -68,15 +69,16 @@ export function RoleReassignSheet({
             </SelectContent>
           </Select>
         </div>
-        <SheetFooter>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button
             disabled={!targetRoleId || isSubmitting}
             onClick={() => targetRoleId && onConfirm(targetRoleId)}
           >
             {isSubmitting ? "Reassigning…" : "Reassign & Delete"}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

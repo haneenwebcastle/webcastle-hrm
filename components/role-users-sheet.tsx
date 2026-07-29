@@ -8,12 +8,12 @@ import { roleUsersQueryOptions } from "@/lib/queries/roles"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 
 /** Read-only view of who's currently on a role — reached from the roles table's row menu. */
 export function RoleUsersSheet({
@@ -33,15 +33,15 @@ export function RoleUsersSheet({
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1
 
   return (
-    <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent>
-        <SheetHeader>
-          <SheetTitle>Users on &ldquo;{role.name}&rdquo;</SheetTitle>
-          <SheetDescription>
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Users on &ldquo;{role.name}&rdquo;</DialogTitle>
+          <DialogDescription>
             {data ? `${data.total} user(s) assigned to this role.` : "Loading…"}
-          </SheetDescription>
-        </SheetHeader>
-        <div className="flex flex-1 flex-col gap-2 overflow-y-auto px-6">
+          </DialogDescription>
+        </DialogHeader>
+        <div className="scrollbar-thin flex flex-1 flex-col gap-2 overflow-y-auto px-6 pb-6">
           {isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
           {isError && (
             <p className="text-sm text-destructive">
@@ -87,7 +87,7 @@ export function RoleUsersSheet({
             </Button>
           </div>
         )}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }

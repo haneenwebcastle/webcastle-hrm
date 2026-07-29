@@ -18,13 +18,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
 
 const ACTION_LABELS: Record<PermissionAction, string> = {
@@ -94,16 +95,16 @@ export function PermissionFormSheet({ onOpenChange }: { onOpenChange: (open: boo
   }
 
   return (
-    <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent>
-        <SheetHeader>
-          <SheetTitle>Add Permission</SheetTitle>
-          <SheetDescription>
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Add Permission</DialogTitle>
+          <DialogDescription>
             For an ad-hoc action a module needs beyond the standard set. Most modules already
             have every standard action seeded, so this will usually be for a brand-new module.
-          </SheetDescription>
-        </SheetHeader>
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col gap-4 px-6">
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(e) => void handleSubmit(e)} className="scrollbar-thin flex flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6">
           <div className="flex flex-col gap-3">
             <Label htmlFor="permission-module">Module</Label>
             <Select value={module ?? undefined} onValueChange={(value) => setModule(value)}>
@@ -156,12 +157,13 @@ export function PermissionFormSheet({ onOpenChange }: { onOpenChange: (open: boo
           </div>
           {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}
         </form>
-        <SheetFooter>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button onClick={(e) => void handleSubmit(e)} disabled={createMutation.isPending}>
             {createMutation.isPending ? "Saving…" : "Save"}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

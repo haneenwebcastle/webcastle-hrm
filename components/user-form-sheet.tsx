@@ -19,13 +19,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 
 interface UserFormSheetProps {
   mode: "create" | "edit"
@@ -100,17 +101,17 @@ export function UserFormSheet({ mode, user, roles, isSuperAdmin, onOpenChange }:
   }
 
   return (
-    <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent>
-        <SheetHeader>
-          <SheetTitle>{mode === "create" ? "Add User" : `Edit ${user?.name}`}</SheetTitle>
-          <SheetDescription>
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{mode === "create" ? "Add User" : `Edit ${user?.name}`}</DialogTitle>
+          <DialogDescription>
             {mode === "create"
               ? "Role and permissions can be adjusted afterwards from the users list."
               : "Email, role, and direct permissions are managed separately."}
-          </SheetDescription>
-        </SheetHeader>
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col gap-4 overflow-y-auto px-6">
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(e) => void handleSubmit(e)} className="scrollbar-thin flex flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6">
           <div className="flex flex-col gap-3">
             <Label htmlFor="user-name">Name</Label>
             <Input id="user-name" value={name} onChange={(e) => setName(e.target.value)} required />
@@ -195,12 +196,13 @@ export function UserFormSheet({ mode, user, roles, isSuperAdmin, onOpenChange }:
           )}
           {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}
         </form>
-        <SheetFooter>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button onClick={(e) => void handleSubmit(e)} disabled={isSubmitting}>
             {isSubmitting ? "Saving…" : "Save"}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

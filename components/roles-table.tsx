@@ -23,11 +23,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { RoleFormSheet } from "@/components/role-form-sheet"
 import { RoleReassignSheet } from "@/components/role-reassign-sheet"
 import { RoleUsersSheet } from "@/components/role-users-sheet"
+import { SearchInput } from "@/components/search-input"
 import {
   Table,
   TableBody,
@@ -47,7 +46,6 @@ export function RolesTable({ initialSearch, canManage, canDelete }: RolesTablePr
   const router = useRouter()
   const searchParams = useSearchParams()
   const queryClient = useQueryClient()
-  const [search, setSearch] = React.useState(initialSearch)
   const [sheetState, setSheetState] = React.useState<
     { mode: "create" } | { mode: "edit"; role: Role } | null
   >(null)
@@ -63,7 +61,7 @@ export function RolesTable({ initialSearch, canManage, canDelete }: RolesTablePr
   const page = Number(searchParams.get("page") ?? "1")
   const listParams = { search: urlSearch, page, limit: 20 }
 
-  const { data, isPending, isError, error } = useQuery({
+  const { data, isPending, isFetching, isError, error } = useQuery({
     ...rolesListQueryOptions(listParams),
     placeholderData: keepPreviousData,
   })
@@ -246,27 +244,11 @@ export function RolesTable({ initialSearch, canManage, canDelete }: RolesTablePr
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            pushParams({ search: search || undefined, page: undefined })
-          }}
-        >
-          <Label htmlFor="role-search" className="sr-only">
-            Search roles
-          </Label>
-          <Input
-            id="role-search"
-            placeholder="Search by name"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-64"
-          />
-          <Button type="submit" variant="outline" size="sm">
-            Search
-          </Button>
-        </form>
+        <SearchInput
+          initialValue={initialSearch}
+          placeholder="Search by name"
+          aria-label="Search roles"
+        />
         {canManage && (
           <Button size="sm" onClick={() => setSheetState({ mode: "create" })}>
             <PlusIcon data-icon="inline-start" />
@@ -275,7 +257,11 @@ export function RolesTable({ initialSearch, canManage, canDelete }: RolesTablePr
         )}
       </div>
 
-      <div className="overflow-hidden rounded-lg border">
+      <div
+        className={`overflow-hidden rounded-lg border transition-opacity ${
+          isFetching && !isPending ? "opacity-60" : ""
+        }`}
+      >
         <Table>
           <TableHeader className="bg-muted">
             {table.getHeaderGroups().map((headerGroup) => (

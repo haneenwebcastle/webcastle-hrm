@@ -11,13 +11,14 @@ import { userKeys } from "@/lib/queries/users"
 import { Button } from "@/components/ui/button"
 import { DirectPermissionPicker, type DirectEffect } from "@/components/direct-permission-picker"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 
 export function UserDirectPermissionsSheet({
   user,
@@ -55,24 +56,25 @@ export function UserDirectPermissionsSheet({
   }
 
   return (
-    <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent className="sm:max-w-lg">
-        <SheetHeader>
-          <SheetTitle>Direct permissions — {user.name}</SheetTitle>
-          <SheetDescription>
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Direct permissions — {user.name}</DialogTitle>
+          <DialogDescription>
             Overrides this user&apos;s role in both directions: grant something their role
             doesn&apos;t have, or deny something it does. Super Admins bypass this entirely.
-          </SheetDescription>
-        </SheetHeader>
-        <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-6">
+          </DialogDescription>
+        </DialogHeader>
+        <div className="scrollbar-thin flex flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6">
           <DirectPermissionPicker groups={groupedPermissions} entries={entries} onChange={setEntries} />
         </div>
-        <SheetFooter>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button onClick={() => void handleSubmit()} disabled={setDirectPermissionsMutation.isPending}>
             {setDirectPermissionsMutation.isPending ? "Saving…" : "Save"}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
