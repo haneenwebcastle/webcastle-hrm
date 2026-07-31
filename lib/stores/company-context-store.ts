@@ -10,7 +10,7 @@ const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365 // 1 year
 
 // Mirrors the selection into a plain (unencrypted, non-httpOnly) cookie so
 // the *server* can read it synchronously on the next request — see
-// lib/company-cookie.ts. This is what lets app/dashboard/users/page.tsx
+// lib/company-cookie.ts. This is what lets app/dashboard/employees/page.tsx
 // prefetch the correctly-scoped query on first render instead of always
 // starting from "all companies" and correcting itself client-side a moment
 // later.
@@ -30,7 +30,7 @@ interface CompanyContextState {
   // flips to `true`. Consumers that need a value on the very first render
   // (before that promise resolves) should fall back to a server-provided
   // prop (derived from the cookie) instead of reading `selectedCompanyId`
-  // directly — see components/users-table.tsx.
+  // directly — see components/employees-table.tsx.
   hasHydrated: boolean
   setSelectedCompanyId: (companyId: string | null) => void
   _setHasHydrated: (value: boolean) => void

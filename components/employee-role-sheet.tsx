@@ -4,9 +4,9 @@ import * as React from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { Role, User } from "@/lib/api"
-import { assignUserRoleAction } from "@/app/dashboard/users/actions"
-import { userKeys } from "@/lib/queries/users"
+import type { Role, CompanyMembershipWithEmployee } from "@/lib/api"
+import { assignMembershipRoleAction } from "@/app/dashboard/employees/actions"
+import { membershipKeys } from "@/lib/queries/company-memberships"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -26,25 +26,29 @@ import {
 } from "@/components/ui/dialog"
 
 /**
- * Assigns/clears a user's role. Self-demotion and last-Super-Admin
- * protections are enforced server-side (user.service.ts's setUserRole) —
- * this sheet just surfaces whatever 403 message comes back rather than
- * trying to duplicate that logic client-side.
+ * Assigns/clears a membership's role — membership-scoped now (see
+ * apis/src/modules/company-membership/company-membership.service.ts's
+ * assignMembershipRole), not employee-scoped: the same person can hold a
+ * different role at each company they belong to. Role-assignability
+ * (a company-scoped role can only go to a membership at that same company)
+ * is enforced server-side, so this sheet just surfaces whatever 403 comes
+ * back rather than duplicating that logic client-side.
  */
-export function UserRoleSheet({
-  user,
+export function EmployeeRoleSheet({
+  membership,
   roles,
   onOpenChange,
 }: {
-  user: User
+  membership: CompanyMembershipWithEmployee
   roles: Role[]
   onOpenChange: (open: boolean) => void
 }) {
   const queryClient = useQueryClient()
-  const [roleId, setRoleId] = React.useState<string | null>(user.roleId)
+  const [roleId, setRoleId] = React.useState<string | null>(membership.roleId)
 
   const assignMutation = useMutation({
-    mutationFn: (newRoleId: string | null) => assignUserRoleAction(user.id, newRoleId),
+    mutationFn: (newRoleId: string | null) =>
+      assignMembershipRoleAction(membership.id, newRoleId, membership.companyId),
   })
 
   const handleSubmit = async () => {
@@ -55,8 +59,8 @@ export function UserRoleSheet({
       return
     }
 
-    toast.success(`Role updated for ${user.name}`)
-    await queryClient.invalidateQueries({ queryKey: userKeys.all })
+    toast.success(`Role updated for ${membership.employeeName}`)
+    await queryClient.invalidateQueries({ queryKey: membershipKeys.all })
     onOpenChange(false)
   }
 
@@ -64,7 +68,7 @@ export function UserRoleSheet({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Assign role — {user.name}</DialogTitle>
+          <DialogTitle>Assign role — {membership.employeeName}</DialogTitle>
           <DialogDescription>
             Assigning the Super Admin role grants unrestricted access to every module.
           </DialogDescription>
@@ -73,10 +77,10 @@ export function UserRoleSheet({
           <Select
             value={roleId ?? "none"}
             onValueChange={(value) => setRoleId(value === "none" ? null : value)}
-            // See components/user-company-sheet.tsx's comment on this same
-            // prop — without it, a user who already has a role assigned
-            // would show the raw roleId in the trigger until the dropdown
-            // was opened once.
+            // See components/employee-company-sheet.tsx's comment on this
+            // same prop — without it, a membership that already has a role
+            // assigned would show the raw roleId in the trigger until the
+            // dropdown was opened once.
             items={[
               { label: "No role", value: "none" },
               ...roles.map((role) => ({ label: role.name, value: role.id })),

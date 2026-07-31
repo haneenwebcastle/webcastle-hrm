@@ -26,10 +26,14 @@ import { Textarea } from "@/components/ui/textarea"
 interface RoleFormSheetProps {
   mode: "create" | "edit"
   role?: Role
+  // Which company a new role belongs to — only read for mode: "create" (see
+  // createMutation below). Editing an existing role never needs this: the
+  // role's own companyId already determines its scope server-side.
+  companyId?: string
   onOpenChange: (open: boolean) => void
 }
 
-export function RoleFormSheet({ mode, role, onOpenChange }: RoleFormSheetProps) {
+export function RoleFormSheet({ mode, role, companyId, onOpenChange }: RoleFormSheetProps) {
   const queryClient = useQueryClient()
   const [name, setName] = React.useState(role?.name ?? "")
   const [description, setDescription] = React.useState(role?.description ?? "")
@@ -43,7 +47,10 @@ export function RoleFormSheet({ mode, role, onOpenChange }: RoleFormSheetProps) 
   // fetch it on every consumer's behalf.
   const { data: groupedPermissions = [] } = useQuery(permissionsGroupedQueryOptions())
 
-  const createMutation = useMutation({ mutationFn: createRoleAction })
+  const createMutation = useMutation({
+    mutationFn: (data: { name: string; description?: string; permissionKeys: string[] }) =>
+      createRoleAction(data, companyId),
+  })
   const updateMutation = useMutation({
     mutationFn: (data: { name: string; description?: string; permissionKeys: string[] }) =>
       updateRoleAction(role?.id ?? "", data),

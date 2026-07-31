@@ -30,8 +30,9 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import type { GroupedPermissions, Permission } from "@/lib/api"
+import type { Permission } from "@/lib/api"
 import { deletePermissionAction } from "@/app/dashboard/permissions/actions"
+import { useConfirm } from "@/components/providers/confirm-provider"
 import { permissionKeys, permissionsGroupedQueryOptions } from "@/lib/queries/permissions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -97,6 +98,7 @@ export function PermissionsView({
   canDelete: boolean
 }) {
   const queryClient = useQueryClient()
+  const confirm = useConfirm()
   const { data: groups = [], isPending, isError, error } = useQuery(permissionsGroupedQueryOptions())
   // Stores just the key, not the whole group object — looking the live group
   // back up from `groups` every render means an edit/delete inside the modal
@@ -128,7 +130,13 @@ export function PermissionsView({
   const ViewingModuleIcon = viewingGroup ? (MODULE_ICONS[viewingGroup.module] ?? LayoutGridIcon) : null
 
   const handleDelete = async (permission: Permission) => {
-    if (!window.confirm(`Delete permission "${permission.label}" (${permission.key})?`)) return
+    const confirmed = await confirm({
+      title: `Delete permission "${permission.label}"?`,
+      description: permission.key,
+      confirmLabel: "Delete",
+      variant: "destructive",
+    })
+    if (!confirmed) return
     const result = await deleteMutation.mutateAsync(permission.id)
     if ("error" in result) {
       toast.error(result.error)

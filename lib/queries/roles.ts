@@ -1,11 +1,16 @@
 import { queryOptions } from "@tanstack/react-query"
 
-import { listRoleUsersQuery, listRolesQuery } from "@/app/dashboard/roles/actions"
+import { listRoleEmployeesQuery, listRolesQuery } from "@/app/dashboard/roles/actions"
 
 export interface RolesListParams {
   search?: string
   page?: number
   limit?: number
+  // Which company's roles to show a Super Admin — see roles-table.tsx and
+  // lib/api.ts's listRoles. Undefined for a non-superadmin (the backend
+  // ignores it and always uses their own company) and for a Super Admin
+  // who's deliberately chosen "All Companies."
+  companyId?: string
 }
 
 /**
@@ -18,7 +23,8 @@ export const roleKeys = {
   all: ["roles"] as const,
   lists: () => [...roleKeys.all, "list"] as const,
   list: (params: RolesListParams) => [...roleKeys.lists(), params] as const,
-  users: (roleId: string, page: number) => [...roleKeys.all, roleId, "users", page] as const,
+  employees: (roleId: string, page: number, companyId?: string) =>
+    [...roleKeys.all, roleId, "employees", page, companyId] as const,
 }
 
 export const rolesListQueryOptions = (params: RolesListParams) =>
@@ -27,8 +33,8 @@ export const rolesListQueryOptions = (params: RolesListParams) =>
     queryFn: () => listRolesQuery(params),
   })
 
-export const roleUsersQueryOptions = (roleId: string, page: number) =>
+export const roleEmployeesQueryOptions = (roleId: string, page: number, companyId?: string) =>
   queryOptions({
-    queryKey: roleKeys.users(roleId, page),
-    queryFn: () => listRoleUsersQuery(roleId, page),
+    queryKey: roleKeys.employees(roleId, page, companyId),
+    queryFn: () => listRoleEmployeesQuery(roleId, page, companyId),
   })

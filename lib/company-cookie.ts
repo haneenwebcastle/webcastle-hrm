@@ -10,7 +10,7 @@ import { COMPANY_COOKIE_NAME } from "@/lib/constants/company-cookie"
  * first render/reload, unlike the client's Zustand store (which persists to
  * an AES-GCM-encrypted `localStorage` entry that can only be read
  * asynchronously, after mount). This is what makes it possible for
- * `app/dashboard/users/page.tsx` to prefetch the *correctly scoped* query on
+ * `app/dashboard/employees/page.tsx` to prefetch the *correctly scoped* query on
  * the server, instead of always prefetching the unfiltered list and letting
  * the client "correct" it a moment later (the previous flash-of-wrong-data
  * bug: the old company's full user list would render first, then jump to

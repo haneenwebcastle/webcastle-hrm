@@ -1,6 +1,7 @@
-import { Geist, Geist_Mono, Inter } from "next/font/google"
+import { Geist_Mono, Inter } from "next/font/google"
 
 import "./globals.css"
+import { ConfirmProvider } from "@/components/providers/confirm-provider"
 import { QueryProvider } from "@/components/providers/query-provider"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
@@ -27,8 +28,10 @@ export default function RootLayout({
       <body>
         <QueryProvider>
           <ThemeProvider>
-            {children}
-            <Toaster />
+            <ConfirmProvider>
+              {children}
+              <Toaster />
+            </ConfirmProvider>
           </ThemeProvider>
         </QueryProvider>
       </body>

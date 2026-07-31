@@ -22,9 +22,9 @@ import {
 } from "@/components/ui/dialog"
 
 /**
- * Shown when deleting a role fails because it still has users assigned
+ * Shown when deleting a role fails because it still has employees assigned
  * (apis/src/modules/role/role.service.ts's deleteRole returns 409 in that
- * case) — picks the role every affected user should move to, then the
+ * case) — picks the role every affected employee should move to, then the
  * caller retries the delete with `reassignToRoleId` set.
  */
 export function RoleReassignSheet({
@@ -46,9 +46,9 @@ export function RoleReassignSheet({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Reassign users before deleting &ldquo;{role.name}&rdquo;</DialogTitle>
+          <DialogTitle>Reassign employees before deleting &ldquo;{role.name}&rdquo;</DialogTitle>
           <DialogDescription>
-            This role still has users assigned. Choose a role to move them to — they&apos;ll be
+            This role still has employees assigned. Choose a role to move them to — they&apos;ll be
             reassigned and &ldquo;{role.name}&rdquo; will be deleted in a single step.
           </DialogDescription>
         </DialogHeader>

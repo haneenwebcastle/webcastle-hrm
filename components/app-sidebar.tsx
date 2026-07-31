@@ -4,7 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 
-import { CompanySwitcher } from "@/components/company-switcher"
+import { CompanySwitcher, type CompanySwitcherOption } from "@/components/company-switcher"
 import { NavUser } from "@/components/nav-user"
 import {
   Sidebar,
@@ -18,15 +18,20 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
-import type { Company } from "@/lib/api"
 import { usePermission } from "@/lib/permissions"
 import {
   Building2Icon,
+  BriefcaseIcon,
+  HistoryIcon,
+  IdCardIcon,
   KeyRoundIcon,
   LayoutDashboardIcon,
+  NetworkIcon,
+  SettingsIcon,
   ShieldIcon,
   UsersIcon,
 } from "lucide-react"
+import Image from "next/image"
 
 // Companies is permission-gated like every other item here (company.view) —
 // not a hardcoded isSuperAdmin check. A Super Admin sees every company on
@@ -34,9 +39,21 @@ import {
 // lib/permissions.tsx); anyone else with company.view sees the same page,
 // scoped server-side to just their own company (see
 // apis/src/modules/company/company.service.ts's listCompanies).
+//
+// Settings uses `anyPermission` (not `permission`) because its page shows
+// one tab per settings sub-module (general/base/employee/attendance/mail —
+// see app/dashboard/settings/page.tsx) — a role with only, say,
+// attendance_settings.view should still see the nav link, even though it
+// doesn't hold every one of those keys.
 const ADMIN_NAV_ITEMS = [
   { href: "/dashboard/companies", label: "Companies", icon: Building2Icon, permission: "company.view" },
-  { href: "/dashboard/users", label: "Users", icon: UsersIcon, permission: "users.view" },
+  { href: "/dashboard/employees", label: "Employees", icon: UsersIcon, permission: "employees.view" },
+  { href: "/dashboard/departments", label: "Departments", icon: NetworkIcon, permission: "departments.view" },
+  // Permission key stays "designations" — see apis's module-registry.ts
+  // comment on why this module (Job Position in the roadmap's naming)
+  // wasn't given a fresh key.
+  { href: "/dashboard/job-positions", label: "Job Positions", icon: IdCardIcon, permission: "designations.view" },
+  { href: "/dashboard/job-roles", label: "Job Roles", icon: BriefcaseIcon, permission: "job_roles.view" },
   { href: "/dashboard/roles", label: "Roles", icon: ShieldIcon, permission: "roles.view" },
   {
     href: "/dashboard/permissions",
@@ -44,6 +61,18 @@ const ADMIN_NAV_ITEMS = [
     icon: KeyRoundIcon,
     permission: "permissions.view",
   },
+  {
+    href: "/dashboard/settings",
+    label: "Settings",
+    icon: SettingsIcon,
+    anyPermission: [
+      "general_settings.view",
+      "employee_settings.view",
+      "attendance_settings.view",
+      "mail_settings.view",
+    ],
+  },
+  { href: "/dashboard/audit-log", label: "Audit Log", icon: HistoryIcon, permission: "audit_log.view" },
 ] as const
 
 export function AppSidebar({
@@ -53,31 +82,43 @@ export function AppSidebar({
   ...props
 }: React.ComponentProps<typeof Sidebar> & {
   user: { name: string; email: string; avatar: string; isSuperAdmin: boolean }
-  companies?: Company[]
+  // For a Super Admin: every company on the platform. For a regular
+  // employee: only the companies they hold an active membership in (and
+  // only passed at all when there's more than one — see
+  // app/dashboard/layout.tsx — otherwise there's nothing to switch between).
+  companies?: CompanySwitcherOption[]
   initialCompanyId?: string
 }) {
-  const { isSuperAdmin, has } = usePermission()
-  const visibleAdminItems = ADMIN_NAV_ITEMS.filter((item) => has(item.permission))
+  const { isSuperAdmin, has, hasAny } = usePermission()
+  const visibleAdminItems = ADMIN_NAV_ITEMS.filter((item) =>
+    "anyPermission" in item ? hasAny([...item.anyPermission]) : has(item.permission)
+  )
   const showAdminGroup = isSuperAdmin || visibleAdminItems.length > 0
 
   const pathname = usePathname()
   // Exact match for Dashboard (it'd otherwise match every /dashboard/* route
   // as a prefix); prefix match for the rest so a detail/edit route nested
-  // under e.g. /dashboard/users still highlights "Users" as current.
+  // under e.g. /dashboard/employees still highlights "Employees" as current.
   const isNavItemActive = (href: string) =>
     href === "/dashboard" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
 
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
-        {user.isSuperAdmin ? (
-          <CompanySwitcher companies={companies ?? []} initialCompanyId={initialCompanyId} />
+        {user.isSuperAdmin || (companies && companies.length > 0) ? (
+          <CompanySwitcher
+            companies={companies ?? []}
+            initialCompanyId={initialCompanyId}
+            allowAllCompanies={user.isSuperAdmin}
+          />
         ) : (
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton size="lg" render={<Link href="/dashboard" />}>
                 <div className="flex aspect-square size-10 shrink-0 items-center justify-center">
-                  <img
+                  <Image
+                    width={36}
+                    height={36}
                     src="/webcastle-logo.png"
                     alt="Web Castle Logo"
                     className="size-9 object-contain"

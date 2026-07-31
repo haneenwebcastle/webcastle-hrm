@@ -15,6 +15,7 @@ import { PlusIcon, EllipsisVerticalIcon } from "lucide-react"
 import type { Company } from "@/lib/api"
 import { deactivateCompanyAction } from "@/app/dashboard/companies/actions"
 import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { useConfirm } from "@/components/providers/confirm-provider"
 import { companyKeys, companiesListQueryOptions } from "@/lib/queries/companies"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -51,7 +52,7 @@ export function CompaniesTable({
   // Cookie-derived (see lib/company-cookie.ts), synchronously known on the
   // very first render. Used until the Zustand store's async
   // encrypted-localStorage rehydration finishes — same pattern as
-  // components/users-table.tsx and components/company-switcher.tsx.
+  // components/employees-table.tsx and components/company-switcher.tsx.
   initialCompanyId?: string
   canCreate: boolean
   canEdit: boolean
@@ -60,6 +61,7 @@ export function CompaniesTable({
   const router = useRouter()
   const searchParams = useSearchParams()
   const queryClient = useQueryClient()
+  const confirm = useConfirm()
   const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
   const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
   const selectedCompanyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
@@ -90,9 +92,13 @@ export function CompaniesTable({
 
   const handleDeactivate = React.useCallback(
     async (company: Company) => {
-      if (!window.confirm(`Deactivate "${company.name}"? It will be hidden from the active list.`)) {
-        return
-      }
+      const confirmed = await confirm({
+        title: `Deactivate "${company.name}"?`,
+        description: "It will be hidden from the active list.",
+        confirmLabel: "Deactivate",
+        variant: "destructive",
+      })
+      if (!confirmed) return
       const result = await deactivateMutation.mutateAsync(company.id)
       if ("error" in result) {
         toast.error(result.error)
@@ -156,7 +162,7 @@ export function CompaniesTable({
       },
       // Only present at all if there's at least one action to offer — unlike
       // roles-table.tsx's equivalent column, there's no permission-free
-      // filler item (e.g. "View users") to keep the dropdown non-empty here.
+      // filler item (e.g. "View employees") to keep the dropdown non-empty here.
       ...(canEdit || canDelete
         ? [
             {
@@ -195,17 +201,22 @@ export function CompaniesTable({
     [handleDeactivate, canEdit, canDelete]
   )
 
-  const items = data?.items ?? []
-
   // Global switcher selection filters the currently loaded page client-side
   // — it doesn't touch the URL or the query key (see company-switcher.tsx
   // and the company-context store for why: this page already has the whole
   // small, superadmin-only company list loaded, so there's no server round
   // trip to save by turning this into a query param too).
-  const visibleItems = React.useMemo(
-    () => (selectedCompanyId ? items.filter((c) => c.id === selectedCompanyId) : items),
-    [items, selectedCompanyId]
-  )
+  //
+  // `data?.items ?? []` is computed inside the memo (depending on `data`
+  // directly) rather than hoisted into an `items` variable the memo then
+  // closes over — a `const items = data?.items ?? []` above would be a new
+  // `[]` reference on every render whenever `data` is still undefined,
+  // which is exactly the kind of dependency eslint's exhaustive-deps flags
+  // as unable to prove stable.
+  const visibleItems = React.useMemo(() => {
+    const items = data?.items ?? []
+    return selectedCompanyId ? items.filter((c) => c.id === selectedCompanyId) : items
+  }, [data, selectedCompanyId])
 
   const table = useReactTable({
     data: visibleItems,

@@ -16,7 +16,7 @@ type UrlModeProps = {
   // doesn't flash empty-then-populated on load.
   initialValue?: string
   // Defaults to "search" — every management page's list query already reads
-  // this same param name (see companiesListQueryOptions/usersListQueryOptions
+  // this same param name (see companiesListQueryOptions/membershipsListQueryOptions
   // /rolesListQueryOptions). Override only if a page needs more than one
   // independent search box.
   paramKey?: string
@@ -37,7 +37,7 @@ type SearchInputProps = (UrlModeProps | ValueModeProps) & {
 
 /**
  * One search box, used everywhere a management page needs one (Companies,
- * Users, Roles, Permissions, ...) instead of every table hand-rolling its
+ * Employees, Roles, Permissions, ...) instead of every table hand-rolling its
  * own <form> + explicit "Search" button. Debounces locally as the user
  * types, then either:
  *
@@ -46,7 +46,7 @@ type SearchInputProps = (UrlModeProps | ValueModeProps) & {
  *    keystroke, unlike `router.push`). The page's TanStack Query
  *    `listParams` already reads that same param and forwards it to the
  *    API's `search` filter — this is what makes the search "server-driven"
- *    for Companies/Users/Roles without this component knowing anything
+ *    for Companies/Employees/Roles without this component knowing anything
  *    about queries. Also clears `page` on every change so a new search
  *    always lands back on page 1.
  *

@@ -23,7 +23,7 @@ export type DirectEffect = "grant" | "deny"
 // Select can only resolve the trigger's displayed label from a SelectItem
 // that's actually mounted (which doesn't happen until that specific
 // dropdown has been opened at least once) — and these rows start
-// pre-populated from a user's *existing* direct permissions, not from
+// pre-populated from an employee's *existing* direct permissions, not from
 // empty/placeholder state, so without this every previously-set row would
 // render the raw value ("inherit"/"grant"/"deny") instead of its label
 // until someone opened it.
@@ -34,7 +34,7 @@ const EFFECT_SELECT_ITEMS = [
 ]
 
 /**
- * Per-permission grant/deny override picker for a single user's
+ * Per-permission grant/deny override picker for a single employee's
  * `directPermissions` — distinct from role-permission-picker.tsx's plain
  * on/off checkboxes because a direct permission has a third state
  * ("inherit from role", i.e. no entry at all) on top of grant/deny, and

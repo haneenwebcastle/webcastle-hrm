@@ -143,12 +143,17 @@ const chartConfig = {
 export function ChartAreaInteractive() {
   const isMobile = useIsMobile()
   const [timeRange, setTimeRange] = React.useState("90d")
-
-  React.useEffect(() => {
+  // "Adjusting state when a prop changes" (https://react.dev/learn/you-might-not-need-an-effect)
+  // — done during render via the prev-value comparison below instead of in a
+  // useEffect, which would call setState synchronously in an effect body and
+  // trigger an extra cascading render (react-hooks/set-state-in-effect).
+  const [prevIsMobile, setPrevIsMobile] = React.useState(isMobile)
+  if (isMobile !== prevIsMobile) {
+    setPrevIsMobile(isMobile)
     if (isMobile) {
       setTimeRange("7d")
     }
-  }, [isMobile])
+  }
 
   const filteredData = chartData.filter((item) => {
     const date = new Date(item.date)

@@ -4,5 +4,5 @@
 // Super Admin's sidebar switcher is currently scoped to (a UI preference,
 // not an authorization grant — every server-side read still re-checks
 // `user.isSuperAdmin` before this value has any effect; see
-// user.service.ts's listUsers).
+// employee.service.ts's listEmployees).
 export const COMPANY_COOKIE_NAME = "wc_company_id"

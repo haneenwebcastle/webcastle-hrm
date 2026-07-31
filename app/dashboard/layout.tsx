@@ -11,15 +11,39 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode
 }) {
-  const user = await getCurrentUser()
+  let user = await getCurrentUser()
   if (!user) {
     redirect("/login")
   }
 
+  let initialCompanyId = user.isSuperAdmin ? await getSelectedCompanyIdFromCookies() : undefined
+
+  // A non-Super-Admin with no company resolved yet (no cookie/header sent —
+  // e.g. their very first page load ever, or a stale cookie pointing at a
+  // company they've since left) but at least one active membership: default
+  // onto the first one so they land with real nav/permissions instead of the
+  // permission-less "no company resolved" state. A Server Component render
+  // can't set the cookie itself (that requires a Server Action/Route
+  // Handler), so this re-fetches `/auth/me` with an explicit header just to
+  // fix *this* render — the client-side effect in company-switcher.tsx is
+  // what actually persists the pick for subsequent requests.
+  if (!user.isSuperAdmin && !user.role && user.memberships.length > 0) {
+    const fallbackCompanyId = user.memberships[0].companyId
+    const refetched = await getCurrentUser(fallbackCompanyId)
+    if (refetched) {
+      user = refetched
+      initialCompanyId = fallbackCompanyId
+    }
+  }
+
   const companies = user.isSuperAdmin
     ? (await listCompanies((await getSessionToken()) ?? "", { limit: 100 })).items
-    : undefined
-  const initialCompanyId = user.isSuperAdmin ? await getSelectedCompanyIdFromCookies() : undefined
+    // Only worth passing (and rendering a switcher for) when there's
+    // actually more than one company to switch between — a single-
+    // membership employee has nothing to pick from, same as before.
+    : user.memberships.length > 1
+      ? user.memberships.map((m) => ({ id: m.companyId, name: m.companyName }))
+      : undefined
 
   return (
     <PermissionProvider isSuperAdmin={user.isSuperAdmin} permissions={user.permissions}>

@@ -6,11 +6,11 @@ import {
   createRole,
   deleteRole,
   duplicateRole,
-  getRoleUsers,
+  listCompanyMemberships,
   listRoles,
   updateRole,
   type PaginatedRoles,
-  type PaginatedUsers,
+  type PaginatedCompanyMemberships,
 } from "@/lib/api"
 import { getSessionToken } from "@/lib/session"
 
@@ -26,36 +26,52 @@ export async function listRolesQuery(params: {
   search?: string
   page?: number
   limit?: number
+  companyId?: string
 }): Promise<PaginatedRoles> {
   const token = await getSessionToken()
   if (!token) throw new Error("Not signed in")
   return listRoles(token, params)
 }
 
-export async function listRoleUsersQuery(id: string, page = 1): Promise<PaginatedUsers> {
+// "Who holds this role" is now a CompanyMembership query, not an Employee
+// one (see lib/api.ts's CompanyMembershipWithEmployee) — roleId alone isn't
+// enough to scope it: a non-Super-Admin is always forced onto their own
+// company server-side regardless of what's passed, and a Super Admin must
+// pass one explicitly (same "companyId required" rule as every other
+// membership-scoped query — see employees/actions.ts). `companyId` here is
+// the currently-selected company from the sidebar switcher (undefined for a
+// non-superadmin, harmless — the backend ignores it and uses their own).
+export async function listRoleEmployeesQuery(
+  id: string,
+  page = 1,
+  companyId?: string
+): Promise<PaginatedCompanyMemberships> {
   const token = await getSessionToken()
   if (!token) throw new Error("Not signed in")
-  return getRoleUsers(token, id, { page, limit: 20 })
+  return listCompanyMemberships(token, { roleId: id, companyId, page, limit: 20 })
 }
 
 // --- Mutations ---
 
 // Server Actions return `{ error }` rather than throwing (see
 // app/dashboard/companies/actions.ts for why) — `statusCode` is carried
-// along so the UI can special-case a 409 (role still has users assigned) and
-// prompt for a reassignment target instead of just showing a toast.
+// along so the UI can special-case a 409 (role still has employees assigned)
+// and prompt for a reassignment target instead of just showing a toast.
 export type RoleActionResult = { success: true } | { error: string; statusCode?: number }
 
-export async function createRoleAction(data: {
-  name: string
-  description?: string
-  permissionKeys: string[]
-}): Promise<RoleActionResult> {
+export async function createRoleAction(
+  data: {
+    name: string
+    description?: string
+    permissionKeys: string[]
+  },
+  companyId?: string
+): Promise<RoleActionResult> {
   const token = await getSessionToken()
   if (!token) return { error: "Not signed in" }
 
   try {
-    await createRole(token, data)
+    await createRole(token, data, companyId)
     revalidatePath("/dashboard/roles")
     return { success: true }
   } catch (error) {

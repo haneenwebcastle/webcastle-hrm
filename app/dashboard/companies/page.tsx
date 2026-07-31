@@ -35,7 +35,7 @@ export default async function CompaniesPage({
   await queryClient.prefetchQuery(companiesListQueryOptions(listParams))
 
   // Cookie-derived (see lib/company-cookie.ts) — same "which company is the
-  // sidebar switcher on" preference the Users page reads, used here purely
+  // sidebar switcher on" preference the Employees page reads, used here purely
   // to avoid this table briefly showing every company before narrowing to
   // the one already selected (see components/companies-table.tsx).
   const initialCompanyId = await getSelectedCompanyIdFromCookies()

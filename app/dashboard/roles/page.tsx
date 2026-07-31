@@ -2,6 +2,7 @@ import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
 import { redirect } from "next/navigation"
 import { RolesTable } from "@/components/roles-table"
 import { SiteHeader } from "@/components/site-header"
+import { getSelectedCompanyIdFromCookies } from "@/lib/company-cookie"
 import { getQueryClient } from "@/lib/query-client"
 import { permissionsGroupedQueryOptions } from "@/lib/queries/permissions"
 import { rolesListQueryOptions } from "@/lib/queries/roles"
@@ -24,7 +25,15 @@ export default async function RolesPage({
 
   const params = await searchParams
   const page = params.page ? Number(params.page) : 1
-  const listParams = { search: params.search, page, limit: 20 }
+  // Which company's roles a Super Admin is browsing — same cookie-derived
+  // "sidebar preference, not a page filter" convention as
+  // app/dashboard/employees/page.tsx. Unlike Employees, "no company
+  // selected" is a valid, deliberate state here (a Super Admin can
+  // legitimately browse every company's roles at once via "All
+  // Companies") rather than an empty state to block on — see
+  // role.service.ts's listRoles.
+  const companyId = user.isSuperAdmin ? await getSelectedCompanyIdFromCookies() : undefined
+  const listParams = { search: params.search, companyId, page, limit: 20 }
 
   // Prefetch on the server and hand the result to the client via
   // dehydrate/HydrationBoundary — RolesTable's own `useQuery` (same
@@ -50,6 +59,8 @@ export default async function RolesPage({
         <HydrationBoundary state={dehydrate(queryClient)}>
           <RolesTable
             initialSearch={params.search ?? ""}
+            initialCompanyId={companyId}
+            isSuperAdmin={user.isSuperAdmin}
             canManage={canManage}
             canDelete={canDelete}
           />

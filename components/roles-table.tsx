@@ -15,6 +15,8 @@ import { EllipsisVerticalIcon, PlusIcon } from "lucide-react"
 import type { Role } from "@/lib/api"
 import { deleteRoleAction, duplicateRoleAction } from "@/app/dashboard/roles/actions"
 import { roleKeys, rolesListQueryOptions } from "@/lib/queries/roles"
+import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { useConfirm } from "@/components/providers/confirm-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -25,7 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { RoleFormSheet } from "@/components/role-form-sheet"
 import { RoleReassignSheet } from "@/components/role-reassign-sheet"
-import { RoleUsersSheet } from "@/components/role-users-sheet"
+import { RoleEmployeesSheet } from "@/components/role-employees-sheet"
 import { SearchInput } from "@/components/search-input"
 import {
   Table,
@@ -38,19 +40,40 @@ import {
 
 interface RolesTableProps {
   initialSearch: string
+  // Cookie-derived selected company (see app/dashboard/roles/page.tsx) —
+  // undefined for a non-superadmin, or for a Super Admin who's chosen "All
+  // Companies." Same hydration-race handling as employees-table.tsx: trust
+  // this prop until the Zustand store has rehydrated, then trust the store.
+  initialCompanyId?: string
+  isSuperAdmin: boolean
   canManage: boolean
   canDelete: boolean
 }
 
-export function RolesTable({ initialSearch, canManage, canDelete }: RolesTableProps) {
+export function RolesTable({
+  initialSearch,
+  initialCompanyId,
+  isSuperAdmin,
+  canManage,
+  canDelete,
+}: RolesTableProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const queryClient = useQueryClient()
+  const confirm = useConfirm()
   const [sheetState, setSheetState] = React.useState<
     { mode: "create" } | { mode: "edit"; role: Role } | null
   >(null)
-  const [usersSheetRole, setUsersSheetRole] = React.useState<Role | null>(null)
+  const [employeesSheetRole, setEmployeesSheetRole] = React.useState<Role | null>(null)
   const [reassignRole, setReassignRole] = React.useState<Role | null>(null)
+
+  const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
+  const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
+  // `null` in the store means "All Companies" — a real, browsable state for
+  // a Super Admin here (unlike Employees), so this only falls back to
+  // `initialCompanyId` before hydration finishes, same race-avoidance as
+  // employees-table.tsx/company-switcher.tsx.
+  const companyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
 
   // URL is still the source of truth for filter/pagination state (per the
   // project's state-management rules) — the difference from before is that
@@ -59,11 +82,23 @@ export function RolesTable({ initialSearch, canManage, canDelete }: RolesTablePr
   // re-render to hand back a new `initialData` prop.
   const urlSearch = searchParams.get("search") ?? undefined
   const page = Number(searchParams.get("page") ?? "1")
-  const listParams = { search: urlSearch, page, limit: 20 }
+  const listParams = { search: urlSearch, companyId, page, limit: 20 }
 
   const { data, isPending, isFetching, isError, error } = useQuery({
     ...rolesListQueryOptions(listParams),
-    placeholderData: keepPreviousData,
+    // Only bridge with the previous page's data within the *same* scope
+    // (same company/search) — same reasoning as employees-table.tsx's
+    // membershipsListQueryOptions query. Switching companies via the sidebar
+    // switcher should never flash the old company's roles while the new
+    // (differently-scoped) result loads.
+    placeholderData: (previousData, previousQuery) => {
+      const prevParams = previousQuery?.queryKey[2] as typeof listParams | undefined
+      const sameScope =
+        prevParams !== undefined &&
+        prevParams.companyId === listParams.companyId &&
+        prevParams.search === listParams.search
+      return sameScope ? keepPreviousData(previousData) : undefined
+    },
   })
 
   const invalidateRoles = () => queryClient.invalidateQueries({ queryKey: roleKeys.all })
@@ -88,11 +123,18 @@ export function RolesTable({ initialSearch, canManage, canDelete }: RolesTablePr
 
   const handleDelete = React.useCallback(
     async (role: Role) => {
-      if (!window.confirm(`Delete "${role.name}"? This can't be undone.`)) return
+      const confirmed = await confirm({
+        title: `Delete "${role.name}"?`,
+        description: "This can't be undone.",
+        confirmLabel: "Delete",
+        variant: "destructive",
+      })
+      if (!confirmed) return
       const result = await deleteMutation.mutateAsync({ id: role.id })
       if ("error" in result) {
-        // A 409 means users are still on this role — offer the reassign flow
-        // instead of just showing the raw "N user(s) assigned…" error text.
+        // A 409 means employees are still on this role — offer the reassign
+        // flow instead of just showing the raw "N employee(s) assigned…"
+        // error text.
         if (result.statusCode === 409) {
           setReassignRole(role)
           return
@@ -118,7 +160,7 @@ export function RolesTable({ initialSearch, canManage, canDelete }: RolesTablePr
         toast.error(result.error)
         return
       }
-      toast.success(`${reassignRole.name} deleted and users reassigned`)
+      toast.success(`${reassignRole.name} deleted and employees reassigned`)
       setReassignRole(null)
       await invalidateRoles()
     },
@@ -194,8 +236,8 @@ export function RolesTable({ initialSearch, canManage, canDelete }: RolesTablePr
                 <span className="sr-only">Open menu</span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
-                <DropdownMenuItem onClick={() => setUsersSheetRole(role)}>
-                  View users
+                <DropdownMenuItem onClick={() => setEmployeesSheetRole(role)}>
+                  View employees
                 </DropdownMenuItem>
                 {canManage && (
                   <DropdownMenuItem onClick={() => setSheetState({ mode: "edit", role })}>
@@ -250,12 +292,27 @@ export function RolesTable({ initialSearch, canManage, canDelete }: RolesTablePr
           aria-label="Search roles"
         />
         {canManage && (
-          <Button size="sm" onClick={() => setSheetState({ mode: "create" })}>
+          <Button
+            size="sm"
+            onClick={() => setSheetState({ mode: "create" })}
+            disabled={isSuperAdmin && !companyId}
+            title={
+              isSuperAdmin && !companyId
+                ? "Select a company from the switcher above first — every role belongs to exactly one company"
+                : undefined
+            }
+          >
             <PlusIcon data-icon="inline-start" />
             Add Role
           </Button>
         )}
       </div>
+
+      {isSuperAdmin && !companyId && (
+        <p className="text-sm text-muted-foreground">
+          Showing roles across every company. Select one from the switcher above to create a new role.
+        </p>
+      )}
 
       <div
         className={`overflow-hidden rounded-lg border transition-opacity ${
@@ -332,17 +389,18 @@ export function RolesTable({ initialSearch, canManage, canDelete }: RolesTablePr
         <RoleFormSheet
           mode={sheetState.mode}
           role={sheetState.mode === "edit" ? sheetState.role : undefined}
+          companyId={companyId}
           onOpenChange={(open) => {
             if (!open) setSheetState(null)
           }}
         />
       )}
 
-      {usersSheetRole && (
-        <RoleUsersSheet
-          role={usersSheetRole}
+      {employeesSheetRole && (
+        <RoleEmployeesSheet
+          role={employeesSheetRole}
           onOpenChange={(open) => {
-            if (!open) setUsersSheetRole(null)
+            if (!open) setEmployeesSheetRole(null)
           }}
         />
       )}
