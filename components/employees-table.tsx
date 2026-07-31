@@ -19,6 +19,10 @@ import { useConfirm } from "@/components/providers/confirm-provider"
 import { companiesListQueryOptions } from "@/lib/queries/companies"
 import { rolesListQueryOptions } from "@/lib/queries/roles"
 import { membershipKeys, membershipsListQueryOptions } from "@/lib/queries/company-memberships"
+import { departmentOptionsQueryOptions } from "@/lib/queries/departments"
+import { jobPositionOptionsQueryOptions } from "@/lib/queries/job-positions"
+import { jobRoleOptionsQueryOptions } from "@/lib/queries/job-roles"
+import { slugify } from "@/lib/slug"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -33,6 +37,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
   Table,
   TableBody,
   TableCell,
@@ -46,6 +57,9 @@ import { EmployeeDirectPermissionsSheet } from "@/components/employee-direct-per
 import { EmployeeEffectivePermissionsSheet } from "@/components/employee-effective-permissions-sheet"
 import { EmployeeFormSheet } from "@/components/employee-form-sheet"
 import { EmployeeRoleSheet } from "@/components/employee-role-sheet"
+import { EmployeeOrgSheet } from "@/components/employee-org-sheet"
+import { EmployeeProfileSheet } from "@/components/employee-profile-sheet"
+import { EmployeeDocumentsSheet } from "@/components/employee-documents-sheet"
 
 interface EmployeesTableProps {
   initialSearch: string
@@ -63,6 +77,9 @@ interface EmployeesTableProps {
   canAssign: boolean
   canManageDirect: boolean
   canDelete: boolean
+  canViewDocuments: boolean
+  canUploadDocuments: boolean
+  canDeleteDocuments: boolean
 }
 
 const LIFECYCLE_OPTIONS: { value: "active" | "inactive" | "offboarded"; label: string }[] = [
@@ -81,6 +98,9 @@ export function EmployeesTable({
   canAssign,
   canManageDirect,
   canDelete,
+  canViewDocuments,
+  canUploadDocuments,
+  canDeleteDocuments,
 }: EmployeesTableProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -96,6 +116,13 @@ export function EmployeesTable({
   const [roleSheetMembership, setRoleSheetMembership] = React.useState<CompanyMembershipWithEmployee | null>(
     null
   )
+  const [orgSheetMembership, setOrgSheetMembership] = React.useState<CompanyMembershipWithEmployee | null>(
+    null
+  )
+  const [profileSheetMembership, setProfileSheetMembership] =
+    React.useState<CompanyMembershipWithEmployee | null>(null)
+  const [documentsSheetMembership, setDocumentsSheetMembership] =
+    React.useState<CompanyMembershipWithEmployee | null>(null)
   const [companySheetTarget, setCompanySheetTarget] = React.useState<
     { employeeId: string; employeeName: string; employeeEmail: string } | null
   >(null)
@@ -106,11 +133,70 @@ export function EmployeesTable({
 
   const urlSearch = searchParams.get("search") ?? undefined
   const page = Number(searchParams.get("page") ?? "1")
+  // Employee directory filters (task #67) — plain URL query params, but
+  // holding *slugs* (`department`/`position`/`role`), never the underlying
+  // Mongo ObjectIds. Unlike `companyId` (kept out of the URL entirely,
+  // because it's the tenant-scoping value — see
+  // app/dashboard/employees/page.tsx's comment), these filters narrow
+  // *within* the already-resolved company and are safe as ids in principle
+  // (a foreign id would just yield zero rows, never another tenant's data —
+  // see company-membership.model.ts's listMemberships). The reason they're
+  // slugs and not raw ids anyway is purely cosmetic/UX: a shareable link
+  // reading `?department=engineering-developers` is legible; one reading
+  // `?departmentId=6a6c448cfd50c3a81a330b69` is not. See lib/slug.ts for how
+  // the slug is derived and why it's collision-safe in practice.
+  const departmentSlug = searchParams.get("department") ?? undefined
+  const jobPositionSlug = searchParams.get("position") ?? undefined
+  const jobRoleSlug = searchParams.get("role") ?? undefined
+  const lifecycleStatus =
+    (searchParams.get("status") as "active" | "inactive" | "offboarded" | null) ?? undefined
   // Before the store finishes rehydrating, trust the server/cookie-derived
   // prop (matches what was prefetched); once it has, the live store value
   // takes over so switching companies mid-session updates instantly.
   const companyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
-  const listParams = { search: urlSearch, companyId, page, limit: 20 }
+
+  // Filter dropdown option lists — same company-scoped options queries the
+  // employee org sheet already uses (departmentOptionsQueryOptions etc.), so
+  // this is a cache hit if that sheet was opened this session, and (for the
+  // very first render) already seeded via app/dashboard/employees/page.tsx's
+  // server-side prefetch. Job position options are scoped to the currently
+  // resolved department filter (or every position at the company when none
+  // is chosen); job role options are likewise scoped to the resolved job
+  // position filter. These have to be fetched, and the slugs above resolved
+  // to real ids below, *before* `listParams` is built — the membership list
+  // query itself needs the real ids, not the slugs, to filter server-side.
+  const { data: departmentOptions = [] } = useQuery(departmentOptionsQueryOptions(companyId))
+  // A department's `path` is unique per company (siblings can't share a
+  // name under the same parent — see department.mongoose.ts), so matching
+  // the URL slug against `slugify(o.path)` reliably finds at most one
+  // department. If the slug doesn't match anything (a stale/broken link,
+  // or the department was renamed/deleted since it was shared),
+  // `departmentId` is simply `undefined` — the filter falls back to "all
+  // departments" rather than erroring.
+  const departmentId = departmentSlug
+    ? departmentOptions.find((o) => slugify(o.path) === departmentSlug)?.id
+    : undefined
+  const { data: jobPositionOptions = [] } = useQuery(
+    jobPositionOptionsQueryOptions(companyId, departmentId)
+  )
+  const jobPositionId = jobPositionSlug
+    ? jobPositionOptions.find((p) => slugify(p.name) === jobPositionSlug)?.id
+    : undefined
+  const { data: jobRoleOptions = [] } = useQuery(jobRoleOptionsQueryOptions(companyId, jobPositionId))
+  const jobRoleId = jobRoleSlug
+    ? jobRoleOptions.find((r) => slugify(r.name) === jobRoleSlug)?.id
+    : undefined
+
+  const listParams = {
+    search: urlSearch,
+    companyId,
+    page,
+    limit: 20,
+    departmentId,
+    jobPositionId,
+    jobRoleId,
+    lifecycleStatus,
+  }
   // Only meaningful for a Super Admin (the switcher itself, and the "all
   // companies" list needed to resolve its display name, only render/fetch
   // for them) — see app-sidebar.tsx.
@@ -157,6 +243,45 @@ export function EmployeesTable({
   // new `[]` every render while `rolesData` is still loading.
   const roles = React.useMemo(() => rolesData?.items ?? [], [rolesData])
 
+  // Base UI's Select can't resolve the trigger's label from a value alone
+  // until a matching entry exists in its `items` array (see
+  // employee-org-sheet.tsx's identical comment, and task #20's original fix
+  // for this same bug) — otherwise it falls back to rendering the raw
+  // value string (a slug here, not an id, but still worth guarding: a
+  // shared link's slug can arrive before its options have loaded). Injecting
+  // a "Loading…" placeholder entry for that gap keeps the trigger legible
+  // until the real option arrives and takes its place.
+  const departmentSelectItems = React.useMemo(() => {
+    const items = [
+      { label: "All departments", value: "all" },
+      ...departmentOptions.map((o) => ({ label: o.path, value: slugify(o.path) })),
+    ]
+    if (departmentSlug && !items.some((item) => item.value === departmentSlug)) {
+      items.push({ label: "Loading…", value: departmentSlug })
+    }
+    return items
+  }, [departmentOptions, departmentSlug])
+  const jobPositionSelectItems = React.useMemo(() => {
+    const items = [
+      { label: "All job positions", value: "all" },
+      ...jobPositionOptions.map((p) => ({ label: p.name, value: slugify(p.name) })),
+    ]
+    if (jobPositionSlug && !items.some((item) => item.value === jobPositionSlug)) {
+      items.push({ label: "Loading…", value: jobPositionSlug })
+    }
+    return items
+  }, [jobPositionOptions, jobPositionSlug])
+  const jobRoleSelectItems = React.useMemo(() => {
+    const items = [
+      { label: "All job roles", value: "all" },
+      ...jobRoleOptions.map((r) => ({ label: r.name, value: slugify(r.name) })),
+    ]
+    if (jobRoleSlug && !items.some((item) => item.value === jobRoleSlug)) {
+      items.push({ label: "Loading…", value: jobRoleSlug })
+    }
+    return items
+  }, [jobRoleOptions, jobRoleSlug])
+
   const lifecycleMutation = useMutation({
     mutationFn: (params: { id: string; status: "active" | "inactive" | "offboarded"; companyId: string }) =>
       setMembershipLifecycleAction(params.id, params.status, params.companyId),
@@ -175,17 +300,41 @@ export function EmployeesTable({
     router.push(`/dashboard/employees?${next.toString()}`)
   }
 
+  // Each filter change resets pagination to page 1 (a stale page number from
+  // a wider result set would otherwise land out of range on a narrower
+  // filtered one) and, for department/job position, clears whatever
+  // narrower filter was selected under it in the URL too — same
+  // cascading-clear reasoning as employee-org-sheet.tsx's
+  // handleDepartmentChange: a job position filter picked under the old
+  // department is almost never valid under a new one (or "all departments").
+  const handleDepartmentFilterChange = (value: string | undefined) => {
+    pushParams({ department: value, position: undefined, role: undefined, page: undefined })
+  }
+  const handleJobPositionFilterChange = (value: string | undefined) => {
+    pushParams({ position: value, role: undefined, page: undefined })
+  }
+  const handleJobRoleFilterChange = (value: string | undefined) => {
+    pushParams({ role: value, page: undefined })
+  }
+  const handleStatusFilterChange = (value: string | undefined) => {
+    pushParams({ status: value, page: undefined })
+  }
+
   // companyId above already comes straight from the store (once hydrated),
   // so switching companies via the sidebar re-derives `listParams` and
-  // `useQuery` refetches on its own — no URL involvement needed. The only
-  // thing still worth doing here is resetting pagination back to page 1 so
-  // switching companies mid-way through page 3 of company A doesn't leave
-  // you looking at an out-of-range page of company B.
+  // `useQuery` refetches on its own — no URL involvement needed. Besides
+  // resetting pagination back to page 1 (so switching companies mid-way
+  // through page 3 of company A doesn't leave you looking at an
+  // out-of-range page of company B), this also clears the department/job
+  // position/job role filters from the URL — those slugs are scoped to one
+  // company, so carrying them over to a newly selected company would
+  // silently resolve to nothing (the same slug text won't match any
+  // department at a different company).
   const prevCompanyIdRef = React.useRef(companyId)
   React.useEffect(() => {
     if (!hasHydrated || prevCompanyIdRef.current === companyId) return
     prevCompanyIdRef.current = companyId
-    if (page !== 1) pushParams({ page: undefined })
+    pushParams({ page: undefined, department: undefined, position: undefined, role: undefined })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId, hasHydrated])
 
@@ -284,6 +433,22 @@ export function EmployeesTable({
         },
       },
       {
+        id: "department",
+        header: "Department",
+        cell: ({ row }) => {
+          const { departmentName, jobPositionName } = row.original
+          if (!departmentName) return <span className="text-muted-foreground">—</span>
+          return (
+            <div className="flex flex-col">
+              <span>{departmentName}</span>
+              {jobPositionName && (
+                <span className="text-xs text-muted-foreground">{jobPositionName}</span>
+              )}
+            </div>
+          )
+        },
+      },
+      {
         id: "employeeCode",
         header: "Employee code",
         cell: ({ row }) =>
@@ -349,6 +514,21 @@ export function EmployeesTable({
                     onClick={() => setRoleSheetMembership(membership)}
                   >
                     Assign role
+                  </DropdownMenuItem>
+                )}
+                {canEdit && (
+                  <DropdownMenuItem onClick={() => setOrgSheetMembership(membership)}>
+                    Edit organization
+                  </DropdownMenuItem>
+                )}
+                {canEdit && (
+                  <DropdownMenuItem onClick={() => setProfileSheetMembership(membership)}>
+                    Edit profile
+                  </DropdownMenuItem>
+                )}
+                {canViewDocuments && (
+                  <DropdownMenuItem onClick={() => setDocumentsSheetMembership(membership)}>
+                    Documents
                   </DropdownMenuItem>
                 )}
                 {canAssign && isSuperAdmin && (
@@ -462,6 +642,77 @@ export function EmployeesTable({
         )}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          value={departmentSlug ?? "all"}
+          onValueChange={(value) => handleDepartmentFilterChange(value === "all" ? undefined : value)}
+          items={departmentSelectItems}
+        >
+          <SelectTrigger className="w-[180px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All departments</SelectItem>
+            {departmentOptions.map((o) => (
+              <SelectItem key={o.id} value={slugify(o.path)}>
+                {o.path}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={jobPositionSlug ?? "all"}
+          onValueChange={(value) => handleJobPositionFilterChange(value === "all" ? undefined : value)}
+          items={jobPositionSelectItems}
+        >
+          <SelectTrigger className="w-[180px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All job positions</SelectItem>
+            {jobPositionOptions.map((p) => (
+              <SelectItem key={p.id} value={slugify(p.name)}>
+                {p.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={jobRoleSlug ?? "all"}
+          onValueChange={(value) => handleJobRoleFilterChange(value === "all" ? undefined : value)}
+          items={jobRoleSelectItems}
+        >
+          <SelectTrigger className="w-[180px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All job roles</SelectItem>
+            {jobRoleOptions.map((r) => (
+              <SelectItem key={r.id} value={slugify(r.name)}>
+                {r.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={lifecycleStatus ?? "all"}
+          onValueChange={(value) => handleStatusFilterChange(value === "all" ? undefined : value)}
+          items={[{ label: "All statuses", value: "all" }, ...LIFECYCLE_OPTIONS]}
+        >
+          <SelectTrigger className="w-[160px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All statuses</SelectItem>
+            {LIFECYCLE_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
       <div
         className={`overflow-hidden rounded-lg border transition-opacity ${
           isFetching && !isPending ? "opacity-60" : ""
@@ -552,6 +803,38 @@ export function EmployeesTable({
           roles={roles}
           onOpenChange={(open) => {
             if (!open) setRoleSheetMembership(null)
+          }}
+        />
+      )}
+
+      {orgSheetMembership && (
+        <EmployeeOrgSheet
+          membership={orgSheetMembership}
+          companyId={companyId}
+          onOpenChange={(open) => {
+            if (!open) setOrgSheetMembership(null)
+          }}
+        />
+      )}
+
+      {profileSheetMembership && (
+        <EmployeeProfileSheet
+          membership={profileSheetMembership}
+          companyId={companyId}
+          onOpenChange={(open) => {
+            if (!open) setProfileSheetMembership(null)
+          }}
+        />
+      )}
+
+      {documentsSheetMembership && (
+        <EmployeeDocumentsSheet
+          membership={documentsSheetMembership}
+          companyId={companyId}
+          canUpload={canUploadDocuments}
+          canDelete={canDeleteDocuments}
+          onOpenChange={(open) => {
+            if (!open) setDocumentsSheetMembership(null)
           }}
         />
       )}

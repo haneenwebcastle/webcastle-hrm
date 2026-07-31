@@ -5,9 +5,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { ModuleSettingView } from "@/lib/api"
-import { writeSettingAction } from "@/app/dashboard/settings/actions"
+import { deleteSettingOverrideAction, writeSettingAction } from "@/app/dashboard/settings/actions"
 import { moduleSettingsQueryOptions, settingKeys } from "@/lib/queries/settings"
+import { departmentOptionsQueryOptions } from "@/lib/queries/departments"
 import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -28,11 +30,14 @@ import {
  * automatically on the next load; this file never needs to change. That's
  * the whole point of the registry pattern (see that file's header comment).
  *
- * Company-scope only for now — this only ever writes at `scope: "company"`.
- * Department/employee-level overrides (the resolver already supports them —
- * see setting.resolver.ts) get their own UI entry point once the
- * Department module (Track A, not built yet) exists to pick a department
- * from.
+ * Company scope by default, with an optional department scope picker (task
+ * #69) — the resolver has always supported department-level overrides (see
+ * setting.resolver.ts), this is the UI entry point for it, now that the
+ * Department module exists to pick a department from. Only settings whose
+ * `scopes` includes `"department"` (see setting-registry.ts — currently the
+ * attendance.* policies and employee.probation_period_days) can actually be
+ * overridden per department; everything else stays read-only while a
+ * department is selected, since there's nothing to write at that scope.
  */
 export function SettingsForm({
   module,
@@ -56,22 +61,34 @@ export function SettingsForm({
   const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
   const companyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
 
+  // `undefined` = viewing/editing at company scope (the historical default);
+  // a real id = viewing "what would resolve for someone in this department"
+  // and, for department-overridable settings, editing that department's row.
+  const [selectedDepartmentId, setSelectedDepartmentId] = React.useState<string | undefined>(
+    undefined
+  )
+  const { data: departmentOptions = [] } = useQuery(departmentOptionsQueryOptions(companyId))
+
   const { data, isPending, isFetching, isError, error } = useQuery(
-    moduleSettingsQueryOptions({ module, companyId })
+    moduleSettingsQueryOptions({ module, companyId, departmentId: selectedDepartmentId })
   )
   const [dirty, setDirty] = React.useState<Record<string, unknown>>({})
   const [saving, setSaving] = React.useState(false)
+  const [clearingKey, setClearingKey] = React.useState<string | null>(null)
 
-  // Discard any unsaved edits when the switcher changes company — they were
-  // staged against the previous company's rows and would otherwise get
-  // silently written to the new one on the next Save. Done during render
-  // ("adjusting state when a prop changes" —
-  // https://react.dev/learn/you-might-not-need-an-effect) rather than in a
-  // useEffect, which would call setState synchronously in an effect body and
-  // trigger an extra cascading render (react-hooks/set-state-in-effect).
+  // Discard any unsaved edits when the switcher changes company, or the
+  // scope picker changes department — they were staged against the previous
+  // scope's rows and would otherwise get silently written to the new one on
+  // the next Save. Done during render ("adjusting state when a prop
+  // changes" — https://react.dev/learn/you-might-not-need-an-effect) rather
+  // than in a useEffect, which would call setState synchronously in an
+  // effect body and trigger an extra cascading render
+  // (react-hooks/set-state-in-effect).
   const [prevCompanyId, setPrevCompanyId] = React.useState(companyId)
-  if (companyId !== prevCompanyId) {
+  const [prevDepartmentId, setPrevDepartmentId] = React.useState(selectedDepartmentId)
+  if (companyId !== prevCompanyId || selectedDepartmentId !== prevDepartmentId) {
     setPrevCompanyId(companyId)
+    setPrevDepartmentId(selectedDepartmentId)
     setDirty({})
   }
 
@@ -83,15 +100,31 @@ export function SettingsForm({
   const setValue = (key: string, value: unknown) =>
     setDirty((prev) => ({ ...prev, [key]: value }))
 
+  // A setting is editable in the current scope if either: we're at company
+  // scope (always writable, same as before this feature existed), or a
+  // department is selected AND this particular setting's `scopes` allows a
+  // department-level override. Everything else is shown read-only rather
+  // than hidden — seeing "this is fixed at company level" is more useful
+  // than a field silently disappearing.
+  const isEditableHere = (setting: ModuleSettingView): boolean =>
+    !selectedDepartmentId || setting.scopes.includes("department")
+
   const handleSave = async () => {
     const keys = Object.keys(dirty)
     if (keys.length === 0) return
     setSaving(true)
     try {
       const results = await Promise.all(
-        keys.map((key) =>
-          writeSettingAction(key, { scope: "company", value: dirty[key], companyId })
-        )
+        keys.map((key) => {
+          const setting = settings.find((s) => s.key === key)
+          const writeAtDepartment = selectedDepartmentId && setting?.scopes.includes("department")
+          return writeSettingAction(key, {
+            scope: writeAtDepartment ? "department" : "company",
+            scopeId: writeAtDepartment ? selectedDepartmentId : undefined,
+            value: dirty[key],
+            companyId,
+          })
+        })
       )
       const failed = results.find((r): r is { error: string } => "error" in r)
       if (failed) {
@@ -106,6 +139,33 @@ export function SettingsForm({
     }
   }
 
+  // "Clear override" only makes sense when *this* department (not some
+  // ancestor further up the chain) is the one holding the row currently
+  // winning — see setting.resolver.ts's nearest-ancestor-first walk.
+  // resolvedScopeId is the id of the row that actually supplied the value,
+  // which is only ever equal to selectedDepartmentId when the override
+  // lives here, not inherited from a parent department.
+  const handleClearOverride = async (setting: ModuleSettingView) => {
+    if (!selectedDepartmentId) return
+    setClearingKey(setting.key)
+    try {
+      const result = await deleteSettingOverrideAction(
+        setting.key,
+        "department",
+        selectedDepartmentId,
+        companyId
+      )
+      if ("error" in result) {
+        toast.error(result.error)
+        return
+      }
+      toast.success(`${setting.label} reverted to the next scope up`)
+      await queryClient.invalidateQueries({ queryKey: settingKeys.all })
+    } finally {
+      setClearingKey(null)
+    }
+  }
+
   if (isError) {
     return (
       <p className="text-sm text-destructive">
@@ -114,46 +174,107 @@ export function SettingsForm({
     )
   }
 
-  if (isPending) {
-    return <p className="text-sm text-muted-foreground">Loading…</p>
-  }
-
-  if (settings.length === 0) {
-    return <p className="text-sm text-muted-foreground">No settings in this module yet.</p>
-  }
-
   return (
-    <div className={`flex flex-col gap-6 transition-opacity ${isFetching ? "opacity-60" : ""}`}>
-      {settings.map((setting) => (
-        <div
-          key={setting.key}
-          className="flex flex-col gap-2 border-b pb-6 last:border-b-0 last:pb-0"
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <Label>Scope</Label>
+        <Select
+          value={selectedDepartmentId ?? "company"}
+          onValueChange={(value) =>
+            setSelectedDepartmentId(value === "company" ? undefined : value)
+          }
+          items={[
+            { label: "Company-wide", value: "company" },
+            ...departmentOptions.map((o) => ({ label: o.path, value: o.id })),
+          ]}
         >
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex flex-col gap-1">
-              <Label htmlFor={setting.key}>{setting.label}</Label>
-              {setting.description && (
-                <p className="max-w-2xl text-xs text-muted-foreground">{setting.description}</p>
-              )}
+          <SelectTrigger className="w-full max-w-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="company">Company-wide</SelectItem>
+            {departmentOptions.map((o) => (
+              <SelectItem key={o.id} value={o.id}>
+                {o.path}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="max-w-2xl text-xs text-muted-foreground">
+          {selectedDepartmentId
+            ? "Showing what actually applies to this department. Only settings that allow a department override can be edited here — everything else stays fixed at company level."
+            : "Showing the company-wide defaults. Pick a department above to view or override its settings."}
+        </p>
+      </div>
+
+      {isPending ? (
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      ) : settings.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No settings in this module yet.</p>
+      ) : (
+        <div className={`flex flex-col gap-6 transition-opacity ${isFetching ? "opacity-60" : ""}`}>
+          {settings.map((setting) => {
+            const editable = isEditableHere(setting)
+            const hasOwnOverrideHere =
+              selectedDepartmentId != null &&
+              setting.resolvedAt === "department" &&
+              setting.resolvedScopeId === selectedDepartmentId
+            return (
+              <div
+                key={setting.key}
+                className="flex flex-col gap-2 border-b pb-6 last:border-b-0 last:pb-0"
+              >
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor={setting.key}>{setting.label}</Label>
+                    {setting.description && (
+                      <p className="max-w-2xl text-xs text-muted-foreground">{setting.description}</p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {selectedDepartmentId && !editable && (
+                      <Badge variant="outline" className="text-muted-foreground">
+                        Company-wide only
+                      </Badge>
+                    )}
+                    {selectedDepartmentId && editable && (
+                      <Badge variant={hasOwnOverrideHere ? "default" : "secondary"}>
+                        {hasOwnOverrideHere ? "Overridden here" : "Inherited"}
+                      </Badge>
+                    )}
+                    {setting.isLocked && (
+                      <span className="text-xs text-muted-foreground">Locked</span>
+                    )}
+                    {canEdit && hasOwnOverrideHere && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-auto p-0 text-xs underline-offset-2 hover:underline"
+                        disabled={clearingKey === setting.key}
+                        onClick={() => void handleClearOverride(setting)}
+                      >
+                        {clearingKey === setting.key ? "Clearing…" : "Clear override"}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <SettingControl
+                  id={setting.key}
+                  setting={setting}
+                  value={currentValue(setting)}
+                  onChange={(value) => setValue(setting.key, value)}
+                  disabled={!canEdit || setting.isLocked || !editable}
+                />
+              </div>
+            )
+          })}
+          {canEdit && (
+            <div className="flex justify-end">
+              <Button onClick={() => void handleSave()} disabled={saving || Object.keys(dirty).length === 0}>
+                {saving ? "Saving…" : "Save changes"}
+              </Button>
             </div>
-            {setting.isLocked && (
-              <span className="shrink-0 text-xs text-muted-foreground">Locked</span>
-            )}
-          </div>
-          <SettingControl
-            id={setting.key}
-            setting={setting}
-            value={currentValue(setting)}
-            onChange={(value) => setValue(setting.key, value)}
-            disabled={!canEdit || setting.isLocked}
-          />
-        </div>
-      ))}
-      {canEdit && (
-        <div className="flex justify-end">
-          <Button onClick={() => void handleSave()} disabled={saving || Object.keys(dirty).length === 0}>
-            {saving ? "Saving…" : "Save changes"}
-          </Button>
+          )}
         </div>
       )}
     </div>

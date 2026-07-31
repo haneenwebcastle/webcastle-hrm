@@ -22,6 +22,7 @@ import { usePermission } from "@/lib/permissions"
 import {
   Building2Icon,
   BriefcaseIcon,
+  GitBranchIcon,
   HistoryIcon,
   IdCardIcon,
   KeyRoundIcon,
@@ -54,6 +55,7 @@ const ADMIN_NAV_ITEMS = [
   // wasn't given a fresh key.
   { href: "/dashboard/job-positions", label: "Job Positions", icon: IdCardIcon, permission: "designations.view" },
   { href: "/dashboard/job-roles", label: "Job Roles", icon: BriefcaseIcon, permission: "job_roles.view" },
+  { href: "/dashboard/org-chart", label: "Org Chart", icon: GitBranchIcon, permission: "employees.view" },
   { href: "/dashboard/roles", label: "Roles", icon: ShieldIcon, permission: "roles.view" },
   {
     href: "/dashboard/permissions",

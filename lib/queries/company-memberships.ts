@@ -1,6 +1,10 @@
 import { queryOptions } from "@tanstack/react-query"
 
-import { getCompanyMembershipQuery, listCompanyMembershipsQuery } from "@/app/dashboard/employees/actions"
+import {
+  getCompanyMembershipQuery,
+  getOrgChartQuery,
+  listCompanyMembershipsQuery,
+} from "@/app/dashboard/employees/actions"
 
 // The real "employee directory" query params — one row per
 // (employee, company) pair. Mirrors apis/src/modules/company-membership/
@@ -17,6 +21,12 @@ export interface CompanyMembershipsListParams {
   // additional filter on that one company's list.
   employeeId?: string
   roleId?: string
+  // Employee directory filters (task #67) — combinable with search/roleId/
+  // lifecycleStatus above. See employees-table.tsx's filter dropdowns.
+  departmentId?: string
+  jobPositionId?: string
+  jobRoleId?: string
+  reportingManagerId?: string
   lifecycleStatus?: "active" | "inactive" | "offboarded"
   page?: number
   limit?: number
@@ -35,6 +45,8 @@ export const membershipKeys = {
   list: (params: CompanyMembershipsListParams) => [...membershipKeys.lists(), params] as const,
   details: () => [...membershipKeys.all, "detail"] as const,
   detail: (id: string) => [...membershipKeys.details(), id] as const,
+  orgChart: (companyId?: string, lifecycleStatus?: string) =>
+    [...membershipKeys.all, "org-chart", companyId, lifecycleStatus] as const,
 }
 
 export const membershipsListQueryOptions = (params: CompanyMembershipsListParams) =>
@@ -47,4 +59,13 @@ export const membershipQueryOptions = (id: string, companyId?: string) =>
   queryOptions({
     queryKey: membershipKeys.detail(id),
     queryFn: () => getCompanyMembershipQuery(id, companyId),
+  })
+
+export const orgChartQueryOptions = (
+  companyId?: string,
+  lifecycleStatus?: "active" | "inactive" | "offboarded"
+) =>
+  queryOptions({
+    queryKey: membershipKeys.orgChart(companyId, lifecycleStatus),
+    queryFn: () => getOrgChartQuery(companyId, lifecycleStatus),
   })

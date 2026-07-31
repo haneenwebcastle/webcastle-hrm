@@ -7,18 +7,28 @@ import {
   assignMembershipRole,
   createEmployeeWithMembership,
   deleteEmployee,
+  deleteEmployeeDocument,
   deleteMembership,
   getCompanyMembership,
+  getOrgChart,
   listCompanyMemberships,
+  listEmployeeDocuments,
   listEmployees,
+  revealEmployeeBankDetails,
   setMembershipDirectPermissions,
   setMembershipLifecycleStatus,
   updateEmployee,
   updateMembershipProfile,
+  uploadEmployeeDocument,
   type CompanyMembershipWithEmployee,
   type DirectPermissionEntry,
+  type EmployeeDocument,
+  type OrgChartNode,
   type PaginatedCompanyMemberships,
   type PaginatedEmployees,
+  type RevealedBankDetails,
+  type UpdateEmployeeInput,
+  type UpdateMembershipProfileInput,
 } from "@/lib/api"
 import { getSessionToken } from "@/lib/session"
 
@@ -45,6 +55,10 @@ export async function listCompanyMembershipsQuery(params: {
   companyId?: string
   employeeId?: string
   roleId?: string
+  departmentId?: string
+  jobPositionId?: string
+  jobRoleId?: string
+  reportingManagerId?: string
   lifecycleStatus?: "active" | "inactive" | "offboarded"
   page?: number
   limit?: number
@@ -63,6 +77,28 @@ export async function getCompanyMembershipQuery(
   return getCompanyMembership(token, id, companyId)
 }
 
+export async function getOrgChartQuery(
+  companyId?: string,
+  lifecycleStatus?: "active" | "inactive" | "offboarded"
+): Promise<OrgChartNode[]> {
+  const token = await getSessionToken()
+  if (!token) throw new Error("Not signed in")
+  return getOrgChart(token, companyId, lifecycleStatus)
+}
+
+// Documents (task #68) — identity-scoped by employeeId but permission- and
+// tenant-checked at the company the caller is currently acting as (see
+// employee-document.service.ts's resolveTargetCompanyId), same as every
+// other membership-scoped query in this file.
+export async function listEmployeeDocumentsQuery(
+  employeeId: string,
+  companyId?: string
+): Promise<EmployeeDocument[]> {
+  const token = await getSessionToken()
+  if (!token) throw new Error("Not signed in")
+  return listEmployeeDocuments(token, employeeId, companyId)
+}
+
 // --- Mutations ---
 
 // Same `{error, statusCode}` shape as app/dashboard/roles/actions.ts — the
@@ -75,12 +111,15 @@ export type MembershipActionResult =
   | { success: true; membership: CompanyMembershipWithEmployee }
   | { error: string; statusCode?: number }
 
-// Identity-level only (name) — still correct after the CompanyMembership
-// split, see this module's header context, point 5: a name change belongs
-// to the Employee identity, not to any one membership.
+// Identity-level fields only (name, plus the personal/contact profile
+// fields added in task #98) — still correct after the CompanyMembership
+// split, see this module's header context, point 5: these describe the
+// person, not any one membership. Employment fields (workEmail, shift,
+// employmentType, etc.) are membership-scoped instead — see
+// updateMembershipProfileAction below.
 export async function updateEmployeeAction(
   id: string,
-  data: { name?: string }
+  data: UpdateEmployeeInput
 ): Promise<EmployeeActionResult> {
   const token = await getSessionToken()
   if (!token) return { error: "Not signed in" }
@@ -92,6 +131,36 @@ export async function updateEmployeeAction(
   } catch (error) {
     return {
       error: error instanceof ApiError ? error.message : "Failed to update employee",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
+export type RevealBankDetailsResult =
+  | { success: true; details: RevealedBankDetails }
+  | { error: string; statusCode?: number }
+
+/**
+ * Every call writes a durable audit log entry server-side (see
+ * employee.service.ts's revealBankDetails) — deliberately not wrapped as a
+ * cached TanStack Query the way listEmployeeDocumentsQuery etc. are, since
+ * caching this would mean a second "reveal" click sometimes doesn't
+ * actually reveal anything new server-side, which would undercut the whole
+ * point of the audit trail (every viewing should be its own logged action).
+ */
+export async function revealEmployeeBankDetailsAction(
+  employeeId: string,
+  companyId?: string
+): Promise<RevealBankDetailsResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    const details = await revealEmployeeBankDetails(token, employeeId, companyId)
+    return { success: true, details }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to reveal bank details",
       statusCode: error instanceof ApiError ? error.statusCode : undefined,
     }
   }
@@ -200,7 +269,7 @@ export async function setMembershipDirectPermissionsAction(
 
 export async function updateMembershipProfileAction(
   id: string,
-  data: { employeeCode?: string; joiningDate?: string },
+  data: UpdateMembershipProfileInput,
   companyId?: string
 ): Promise<MembershipActionResult> {
   const token = await getSessionToken()
@@ -234,6 +303,49 @@ export async function setMembershipLifecycleAction(
   } catch (error) {
     return {
       error: error instanceof ApiError ? error.message : "Failed to update status",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
+export type EmployeeDocumentActionResult =
+  | { success: true; document: EmployeeDocument }
+  | { error: string; statusCode?: number }
+
+/** `form` must already contain `employeeId`/`category`/`file` — built by employee-documents-sheet.tsx. */
+export async function uploadEmployeeDocumentAction(
+  form: FormData,
+  companyId?: string
+): Promise<EmployeeDocumentActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    const document = await uploadEmployeeDocument(token, form, companyId)
+    revalidatePath("/dashboard/employees")
+    return { success: true, document }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to upload document",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
+export async function deleteEmployeeDocumentAction(
+  id: string,
+  companyId?: string
+): Promise<EmployeeActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    await deleteEmployeeDocument(token, id, companyId)
+    revalidatePath("/dashboard/employees")
+    return { success: true }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to delete document",
       statusCode: error instanceof ApiError ? error.statusCode : undefined,
     }
   }

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 import {
   ApiError,
+  deleteSettingOverride,
   listModuleSettings,
   writeSetting,
   type ModuleSettingView,
@@ -60,5 +61,24 @@ export async function writeSettingAction(
     return { success: true }
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Failed to save setting" }
+  }
+}
+
+/** The "clear this department's override" action — see settings-form.tsx's department-scope picker (task #69). */
+export async function deleteSettingOverrideAction(
+  key: string,
+  scope: "department" | "employee",
+  scopeId: string,
+  companyId?: string
+): Promise<WriteSettingResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    await deleteSettingOverride(token, key, scope, scopeId, companyId)
+    revalidatePath("/dashboard/settings")
+    return { success: true }
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : "Failed to clear override" }
   }
 }

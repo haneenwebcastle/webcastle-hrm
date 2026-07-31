@@ -2,7 +2,10 @@
 // Import this from Route Handlers / Server Components only — never from a
 // "use client" file, since API_BASE_URL points at a backend that isn't
 // reachable (and shouldn't be called directly) from the browser.
-const API_BASE_URL = process.env.API_BASE_URL ?? "http://localhost:4000/api/v1";
+// Exported (not just module-local) so app/api/employee-documents/[id]/download/route.ts
+// can build the same backend URL for its proxy fetch without duplicating
+// the env var / fallback logic.
+export const API_BASE_URL = process.env.API_BASE_URL ?? "http://localhost:4000/api/v1";
 
 // Mirrors @shifas7/response-handler's envelope on the API side
 // (apis/sahayi-api/src/utils/response.ts) — keep in sync if that shape changes.
@@ -655,7 +658,45 @@ export interface RoleSummary {
   isSuperAdmin: boolean;
 }
 
-export interface Employee {
+export type Gender = "male" | "female" | "other";
+export type MaritalStatus = "single" | "married" | "divorced" | "widowed";
+export type WorkType = "onsite" | "remote" | "hybrid";
+export type EmploymentType = "full_time" | "part_time" | "contract" | "intern";
+
+// Personal/contact profile fields (SRS FR-2.1, task #98) — mirrors
+// apis/src/modules/employee/employee.model.ts's EmployeeProfileFields.
+export interface EmployeeProfileFields {
+  gender: Gender | null;
+  dateOfBirth: string | null;
+  maritalStatus: MaritalStatus | null;
+  numberOfChildren: number | null;
+  experienceYears: number | null;
+  phone: string | null;
+  country: string | null;
+  state: string | null;
+  city: string | null;
+  address: string | null;
+  zipCode: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+  emergencyContactRelation: string | null;
+}
+
+// Bank/statutory-id fields (SRS FR-5.8) — masked only, mirrors
+// apis/src/modules/employee/employee.model.ts's EmployeeBankFields. Full
+// values are never part of this shape; see revealEmployeeBankDetails below.
+export interface EmployeeBankFields {
+  bankName: string | null;
+  bankBranch: string | null;
+  bankCountry: string | null;
+  bankState: string | null;
+  bankCity: string | null;
+  bankAccountNumberLast4: string | null;
+  bankCode1Last4: string | null;
+  bankCode2Last4: string | null;
+}
+
+export interface Employee extends EmployeeProfileFields, EmployeeBankFields {
   id: string;
   email: string;
   name: string;
@@ -691,10 +732,62 @@ export async function listEmployees(
   });
 }
 
+export interface UpdateEmployeeInput {
+  name?: string;
+  gender?: Gender;
+  dateOfBirth?: string;
+  maritalStatus?: MaritalStatus;
+  numberOfChildren?: number;
+  experienceYears?: number;
+  phone?: string;
+  country?: string;
+  state?: string;
+  city?: string;
+  address?: string;
+  zipCode?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  emergencyContactRelation?: string;
+  bankName?: string;
+  bankBranch?: string;
+  bankCountry?: string;
+  bankState?: string;
+  bankCity?: string;
+  // Plain-text on the wire (over HTTPS, same as a password field) — the API
+  // encrypts these before ever touching Mongo (employee.model.ts's
+  // updateEmployeeProfile). Never populated from a GET response — only ever
+  // typed fresh by whoever's editing, or left blank to leave the stored
+  // value untouched.
+  bankAccountNumber?: string;
+  bankCode1?: string;
+  bankCode2?: string;
+}
+
+export interface RevealedBankDetails {
+  bankAccountNumber: string | null;
+  bankCode1: string | null;
+  bankCode2: string | null;
+}
+
+/** POST /employees/:id/bank-details/reveal — audit-logged server-side on every call (see employee.service.ts's revealBankDetails). Only ever invoked on explicit user action ("Reveal"), never prefetched alongside the rest of an employee's profile. */
+export async function revealEmployeeBankDetails(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<RevealedBankDetails> {
+  return apiFetch<RevealedBankDetails>(`/employees/${id}/bank-details/reveal`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(companyId ? { "X-Company-Id": companyId } : {}),
+    },
+  });
+}
+
 export async function updateEmployee(
   token: string,
   id: string,
-  data: { name?: string }
+  data: UpdateEmployeeInput
 ): Promise<Employee> {
   return apiFetch<Employee>(`/employees/${id}`, {
     method: "PATCH",
@@ -729,8 +822,51 @@ export interface CompanyMembershipWithEmployee {
   roleName: string | null;
   directPermissionsCount: number;
   employeeCode: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  jobPositionId: string | null;
+  jobPositionName: string | null;
+  jobRoleId: string | null;
+  jobRoleName: string | null;
+  reportingManagerId: string | null;
+  reportingManagerName: string | null;
   lifecycleStatus: "active" | "inactive" | "offboarded";
   joiningDate: string | null;
+  // Personal/contact profile (SRS FR-2.1, task #98) — sourced from Employee,
+  // "employee"-prefixed same as employeeName/employeeEmail above.
+  employeeGender: Gender | null;
+  employeeDateOfBirth: string | null;
+  employeeMaritalStatus: MaritalStatus | null;
+  employeeNumberOfChildren: number | null;
+  employeeExperienceYears: number | null;
+  employeePhone: string | null;
+  employeeCountry: string | null;
+  employeeState: string | null;
+  employeeCity: string | null;
+  employeeAddress: string | null;
+  employeeZipCode: string | null;
+  employeeEmergencyContactName: string | null;
+  employeeEmergencyContactPhone: string | null;
+  employeeEmergencyContactRelation: string | null;
+  // Bank/statutory-id fields (SRS FR-5.8) — masked only, see
+  // EmployeeBankFields above for why. "employee"-prefixed, same convention
+  // as employeeGender/employeeAddress above.
+  employeeBankName: string | null;
+  employeeBankBranch: string | null;
+  employeeBankCountry: string | null;
+  employeeBankState: string | null;
+  employeeBankCity: string | null;
+  employeeBankAccountNumberLast4: string | null;
+  employeeBankCode1Last4: string | null;
+  employeeBankCode2Last4: string | null;
+  // Employment details (SRS FR-2.1, task #98) — per-company, no "employee" prefix.
+  workEmail: string | null;
+  workPhone: string | null;
+  shift: string | null;
+  workType: WorkType | null;
+  employmentType: EmploymentType | null;
+  location: string | null;
+  contractEndDate: string | null;
   createdAt: string;
 }
 
@@ -753,6 +889,10 @@ export async function listCompanyMemberships(
     employeeId?: string;
     search?: string;
     roleId?: string;
+    departmentId?: string;
+    jobPositionId?: string;
+    jobRoleId?: string;
+    reportingManagerId?: string;
     lifecycleStatus?: "active" | "inactive" | "offboarded";
     page?: number;
     limit?: number;
@@ -763,6 +903,10 @@ export async function listCompanyMemberships(
   if (params.employeeId) query.set("employeeId", params.employeeId);
   if (params.search) query.set("search", params.search);
   if (params.roleId) query.set("roleId", params.roleId);
+  if (params.departmentId) query.set("departmentId", params.departmentId);
+  if (params.jobPositionId) query.set("jobPositionId", params.jobPositionId);
+  if (params.jobRoleId) query.set("jobRoleId", params.jobRoleId);
+  if (params.reportingManagerId) query.set("reportingManagerId", params.reportingManagerId);
   if (params.lifecycleStatus) query.set("lifecycleStatus", params.lifecycleStatus);
   if (params.page) query.set("page", String(params.page));
   if (params.limit) query.set("limit", String(params.limit));
@@ -782,6 +926,36 @@ export async function getCompanyMembership(
   companyId?: string
 ): Promise<CompanyMembershipWithEmployee> {
   return apiFetch<CompanyMembershipWithEmployee>(`/company-memberships/${id}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(companyId ? { "X-Company-Id": companyId } : {}),
+    },
+  });
+}
+
+export interface OrgChartNode extends CompanyMembershipWithEmployee {
+  children: OrgChartNode[];
+}
+
+/**
+ * The reporting-line org chart (FR-2.4) — everyone at a company nested by
+ * reportingManagerId instead of departmentId. `companyId` is sent as both an
+ * explicit query param and the `X-Company-Id` header — unlike
+ * departments/job-positions/job-roles, this module's backend
+ * `resolveTargetCompanyId` (company-membership.service.ts) doesn't fall back
+ * to the header alone for a Super Admin actor, so every call site in this
+ * file already duplicates it both ways.
+ */
+export async function getOrgChart(
+  token: string,
+  companyId?: string,
+  lifecycleStatus?: "active" | "inactive" | "offboarded"
+): Promise<OrgChartNode[]> {
+  const query = new URLSearchParams();
+  if (companyId) query.set("companyId", companyId);
+  if (lifecycleStatus) query.set("lifecycleStatus", lifecycleStatus);
+  const qs = query.toString();
+  return apiFetch<OrgChartNode[]>(`/company-memberships/org-chart${qs ? `?${qs}` : ""}`, {
     headers: {
       Authorization: `Bearer ${token}`,
       ...(companyId ? { "X-Company-Id": companyId } : {}),
@@ -855,10 +1029,26 @@ export async function setMembershipDirectPermissions(
   });
 }
 
+export interface UpdateMembershipProfileInput {
+  employeeCode?: string;
+  joiningDate?: string;
+  departmentId?: string | null;
+  jobPositionId?: string | null;
+  jobRoleId?: string | null;
+  reportingManagerId?: string | null;
+  workEmail?: string;
+  workPhone?: string;
+  shift?: string;
+  workType?: WorkType;
+  employmentType?: EmploymentType;
+  location?: string;
+  contractEndDate?: string;
+}
+
 export async function updateMembershipProfile(
   token: string,
   id: string,
-  data: { employeeCode?: string; joiningDate?: string },
+  data: UpdateMembershipProfileInput,
   companyId?: string
 ): Promise<CompanyMembershipWithEmployee> {
   return apiFetch<CompanyMembershipWithEmployee>(`/company-memberships/${id}/profile`, {
@@ -889,6 +1079,80 @@ export async function setMembershipLifecycleStatus(
 
 export async function deleteMembership(token: string, id: string, companyId?: string): Promise<null> {
   return apiFetch<null>(`/company-memberships/${id}`, {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(companyId ? { "X-Company-Id": companyId } : {}),
+    },
+  });
+}
+
+// --- Employee Documents (task #68) ---
+// Mirrors apis/src/modules/employee-document/*.ts. Uploads/deletes/listing
+// go through this server-only apiFetch(Form) layer like everything else in
+// this file; *downloading* a document is different — the response is a
+// binary file stream, not JSON, so the browser fetches it directly from
+// app/api/employee-documents/[id]/download/route.ts (a Next.js Route
+// Handler that proxies the authenticated request) rather than through a
+// Server Action here. See that route file for why.
+
+export type DocumentCategory =
+  | "id_proof"
+  | "resume"
+  | "offer_letter"
+  | "contract"
+  | "certificate"
+  | "other";
+
+export interface EmployeeDocument {
+  id: string;
+  companyId: string;
+  employeeId: string;
+  category: DocumentCategory;
+  originalFileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function listEmployeeDocuments(
+  token: string,
+  employeeId: string,
+  companyId?: string
+): Promise<EmployeeDocument[]> {
+  const query = new URLSearchParams({ employeeId });
+  if (companyId) query.set("companyId", companyId);
+  return apiFetch<EmployeeDocument[]>(`/employee-documents?${query.toString()}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(companyId ? { "X-Company-Id": companyId } : {}),
+    },
+  });
+}
+
+export async function uploadEmployeeDocument(
+  token: string,
+  form: FormData,
+  companyId?: string
+): Promise<EmployeeDocument> {
+  return apiFetchForm<EmployeeDocument>("/employee-documents", {
+    method: "POST",
+    body: form,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(companyId ? { "X-Company-Id": companyId } : {}),
+    },
+  });
+}
+
+export async function deleteEmployeeDocument(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<null> {
+  return apiFetch<null>(`/employee-documents/${id}`, {
     method: "DELETE",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -958,6 +1222,31 @@ export async function writeSetting(
     headers: {
       Authorization: `Bearer ${token}`,
       ...(data.companyId ? { "X-Company-Id": data.companyId } : {}),
+    },
+  });
+}
+
+/**
+ * Removes a department/employee-scoped override row, reverting that setting
+ * back to whatever the next scope up resolves to (its parent department, or
+ * company, or the registry default) — see setting.service.ts's
+ * deleteSettingOverride. The company-level row can't be deleted this way
+ * (write a new value instead) — the backend rejects that with a 400.
+ */
+export async function deleteSettingOverride(
+  token: string,
+  key: string,
+  scope: "department" | "employee",
+  scopeId: string,
+  companyId?: string
+): Promise<void> {
+  const query = new URLSearchParams({ scope, scopeId });
+  if (companyId) query.set("companyId", companyId);
+  return apiFetch<void>(`/settings/${encodeURIComponent(key)}/override?${query.toString()}`, {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(companyId ? { "X-Company-Id": companyId } : {}),
     },
   });
 }
