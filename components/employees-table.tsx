@@ -14,7 +14,7 @@ import { EllipsisVerticalIcon, PlusIcon } from "lucide-react"
 
 import type { CompanyMembershipWithEmployee } from "@/lib/api"
 import { deleteMembershipAction, setMembershipLifecycleAction } from "@/app/dashboard/employees/actions"
-import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { useConfirm } from "@/components/providers/confirm-provider"
 import { companiesListQueryOptions } from "@/lib/queries/companies"
 import { rolesListQueryOptions } from "@/lib/queries/roles"
@@ -106,8 +106,6 @@ export function EmployeesTable({
   const searchParams = useSearchParams()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
-  const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
-  const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
   const [formState, setFormState] = React.useState<
     | { mode: "create"; initialEmail?: string }
     | { mode: "edit"; employee: { id: string; name: string } }
@@ -153,7 +151,7 @@ export function EmployeesTable({
   // Before the store finishes rehydrating, trust the server/cookie-derived
   // prop (matches what was prefetched); once it has, the live store value
   // takes over so switching companies mid-session updates instantly.
-  const companyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
+  const companyId = useActiveCompanyId(initialCompanyId)
 
   // Filter dropdown option lists — same company-scoped options queries the
   // employee org sheet already uses (departmentOptionsQueryOptions etc.), so
@@ -332,11 +330,11 @@ export function EmployeesTable({
   // department at a different company).
   const prevCompanyIdRef = React.useRef(companyId)
   React.useEffect(() => {
-    if (!hasHydrated || prevCompanyIdRef.current === companyId) return
+    if (prevCompanyIdRef.current === companyId) return
     prevCompanyIdRef.current = companyId
     pushParams({ page: undefined, department: undefined, position: undefined, role: undefined })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId, hasHydrated])
+  }, [companyId])
 
   const handleSetLifecycle = React.useCallback(
     async (membership: CompanyMembershipWithEmployee, status: "active" | "inactive" | "offboarded") => {

@@ -5,10 +5,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { ModuleSettingView } from "@/lib/api"
-import { deleteSettingOverrideAction, writeSettingAction } from "@/app/dashboard/settings/actions"
+import {
+  deleteSettingOverrideAction,
+  testMailConnectionAction,
+  writeSettingAction,
+} from "@/app/dashboard/settings/actions"
 import { moduleSettingsQueryOptions, settingKeys } from "@/lib/queries/settings"
 import { departmentOptionsQueryOptions } from "@/lib/queries/departments"
-import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -57,9 +61,7 @@ export function SettingsForm({
   // resolves, `selectedCompanyId` isn't trustworthy, so fall back to the
   // cookie-derived prop. After hydration, this also makes the switcher
   // change the company reactively (new companyId -> new queryKey -> refetch).
-  const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
-  const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
-  const companyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
+  const companyId = useActiveCompanyId(initialCompanyId)
 
   // `undefined` = viewing/editing at company scope (the historical default);
   // a real id = viewing "what would resolve for someone in this department"
@@ -75,6 +77,7 @@ export function SettingsForm({
   const [dirty, setDirty] = React.useState<Record<string, unknown>>({})
   const [saving, setSaving] = React.useState(false)
   const [clearingKey, setClearingKey] = React.useState<string | null>(null)
+  const [testingConnection, setTestingConnection] = React.useState(false)
 
   // Discard any unsaved edits when the switcher changes company, or the
   // scope picker changes department — they were staged against the previous
@@ -136,6 +139,29 @@ export function SettingsForm({
       await queryClient.invalidateQueries({ queryKey: settingKeys.all })
     } finally {
       setSaving(false)
+    }
+  }
+
+  // Deliberately tests the *saved* mail.* row, not `dirty` — there's no
+  // draft-config test endpoint on the backend (see mail-transport.ts's
+  // verifyMailConnection), and testing unsaved edits would risk confirming
+  // credentials that were never actually persisted. If there are unsaved
+  // changes, the toast below tells the person to save first.
+  const handleTestConnection = async () => {
+    if (Object.keys(dirty).length > 0) {
+      toast.error("Save your changes first, then test the connection")
+      return
+    }
+    setTestingConnection(true)
+    try {
+      const result = await testMailConnectionAction(companyId)
+      if ("error" in result) {
+        toast.error(result.error)
+        return
+      }
+      toast.success("SMTP connection verified")
+    } finally {
+      setTestingConnection(false)
     }
   }
 
@@ -269,7 +295,17 @@ export function SettingsForm({
             )
           })}
           {canEdit && (
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              {module === "mail_settings" && !selectedDepartmentId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void handleTestConnection()}
+                  disabled={testingConnection}
+                >
+                  {testingConnection ? "Testing…" : "Test connection"}
+                </Button>
+              )}
               <Button onClick={() => void handleSave()} disabled={saving || Object.keys(dirty).length === 0}>
                 {saving ? "Saving…" : "Save changes"}
               </Button>

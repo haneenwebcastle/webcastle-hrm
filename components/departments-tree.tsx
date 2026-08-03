@@ -13,7 +13,7 @@ import {
 import type { DepartmentTreeNode } from "@/lib/api"
 import { deleteDepartmentAction } from "@/app/dashboard/departments/actions"
 import { departmentKeys, departmentTreeQueryOptions } from "@/lib/queries/departments"
-import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { useConfirm } from "@/components/providers/confirm-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -45,9 +45,7 @@ export function DepartmentsTree({
 }: DepartmentsTreeProps) {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
-  const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
-  const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
-  const companyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
+  const companyId = useActiveCompanyId(initialCompanyId)
 
   const { data: tree = [], isPending, isFetching, isError, error } = useQuery(
     departmentTreeQueryOptions(companyId)

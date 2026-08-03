@@ -1204,6 +1204,18 @@ export async function listModuleSettings(
   });
 }
 
+/** Verifies the company's currently-*saved* mail.* settings can actually open an SMTP connection — see apis/src/core/mail-transport.ts's verifyMailConnection. Not tied to any unsaved form edits; save first if you just changed the host/credentials. */
+export async function testMailConnection(token: string, companyId?: string): Promise<{ ok: true }> {
+  const qs = companyId ? `?companyId=${companyId}` : "";
+  return apiFetch<{ ok: true }>(`/settings/mail/test-connection${qs}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(companyId ? { "X-Company-Id": companyId } : {}),
+    },
+  });
+}
+
 export async function writeSetting(
   token: string,
   key: string,
@@ -1274,6 +1286,213 @@ export interface PaginatedAuditLog {
   limit: number;
 }
 
+// --- Background Jobs (Phase 3 async backbone, task #114) ---
+// Mirrors apis/src/modules/job-run/*.ts — the durable, Mongo-backed history
+// behind background job runs (mail sends, scheduled automations, bulk
+// imports, ...), independent of BullMQ's own short-lived Redis state.
+
+export type JobRunStatus = "queued" | "active" | "completed" | "failed";
+
+export interface JobRun {
+  id: string;
+  queueName: string;
+  jobName: string;
+  jobId: string;
+  idempotencyKey: string | null;
+  companyId: string | null;
+  status: JobRunStatus;
+  data: unknown;
+  result: unknown;
+  error: string | null;
+  attemptsMade: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedJobRuns {
+  items: JobRun[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+/**
+ * Manual test hook for FR-9.1/9.2's automated birthday/work-anniversary
+ * emails — see apis/src/jobs/automated-communications.routes.ts. Runs the
+ * real matching + enqueue + send logic across every active company right
+ * now, without waiting for any company's local clock to hit the actual
+ * send hour. Super Admin only.
+ */
+export async function triggerAutomatedCommunicationsCheck(
+  token: string
+): Promise<{ checkedAt: string }> {
+  return apiFetch<{ checkedAt: string }>("/admin/jobs/automated-communications/trigger", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function listJobRuns(
+  token: string,
+  params: {
+    queueName?: string;
+    status?: JobRunStatus;
+    companyId?: string;
+    page?: number;
+    limit?: number;
+  }
+): Promise<PaginatedJobRuns> {
+  const query = new URLSearchParams();
+  if (params.queueName) query.set("queueName", params.queueName);
+  if (params.status) query.set("status", params.status);
+  if (params.companyId) query.set("companyId", params.companyId);
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedJobRuns>(`/admin/jobs${qs ? `?${qs}` : ""}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(params.companyId ? { "X-Company-Id": params.companyId } : {}),
+    },
+  });
+}
+
+// --- Email Templates (FR-9.4) ---
+// Mirrors apis/src/modules/email-template/*.ts — a fixed registry of
+// automated email types (birthday/work_anniversary/employee_of_month), each
+// with a built-in default a company can override.
+
+export type EmailTemplateType = "birthday" | "work_anniversary" | "employee_of_month";
+
+export interface EmailTemplateVariable {
+  key: string;
+  description: string;
+}
+
+export interface EmailTemplate {
+  type: string;
+  label: string;
+  description: string;
+  subject: string;
+  bodyHtml: string;
+  variables: EmailTemplateVariable[];
+  isCustomized: boolean;
+  version: number;
+  updatedAt: string | null;
+}
+
+export async function listEmailTemplates(token: string, companyId?: string): Promise<EmailTemplate[]> {
+  const qs = companyId ? `?companyId=${companyId}` : "";
+  return apiFetch<EmailTemplate[]>(`/email-templates${qs}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(companyId ? { "X-Company-Id": companyId } : {}),
+    },
+  });
+}
+
+export async function updateEmailTemplate(
+  token: string,
+  type: string,
+  data: { subject: string; bodyHtml: string },
+  companyId?: string
+): Promise<EmailTemplate & { unknownPlaceholders: string[] }> {
+  return apiFetch<EmailTemplate & { unknownPlaceholders: string[] }>(`/email-templates/${type}`, {
+    method: "PUT",
+    body: JSON.stringify({ ...data, companyId }),
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      ...(companyId ? { "X-Company-Id": companyId } : {}),
+    },
+  });
+}
+
+export async function previewEmailTemplate(
+  token: string,
+  type: string,
+  companyId?: string
+): Promise<{ subject: string; bodyHtml: string }> {
+  const qs = companyId ? `?companyId=${companyId}` : "";
+  return apiFetch<{ subject: string; bodyHtml: string }>(`/email-templates/${type}/preview${qs}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(companyId ? { "X-Company-Id": companyId } : {}),
+    },
+  });
+}
+
+export async function testSendEmailTemplate(
+  token: string,
+  type: string,
+  to: string,
+  companyId?: string,
+  // When provided, sends *this* subject/body instead of the saved override —
+  // lets the editor test whatever's currently typed without a Save first.
+  draft?: { subject: string; bodyHtml: string }
+): Promise<{ status: "sent" | "failed"; error: string | null }> {
+  return apiFetch<{ status: "sent" | "failed"; error: string | null }>(`/email-templates/${type}/test-send`, {
+    method: "POST",
+    body: JSON.stringify({ to, companyId, ...draft }),
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      ...(companyId ? { "X-Company-Id": companyId } : {}),
+    },
+  });
+}
+
+// --- Email Send Log (FR-9.6) ---
+// Mirrors apis/src/modules/email-log/*.ts — durable send history, always
+// per-tenant (unlike JobRun, there's no platform-level row here).
+
+export type EmailLogStatus = "pending" | "sent" | "failed" | "bounced";
+
+export interface EmailLog {
+  id: string;
+  companyId: string;
+  templateType: string | null;
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  status: EmailLogStatus;
+  messageId: string | null;
+  error: string | null;
+  triggeredByEmployeeId: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedEmailLogs {
+  items: EmailLog[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listEmailLog(
+  token: string,
+  params: { companyId?: string; status?: EmailLogStatus; templateType?: string; page?: number; limit?: number }
+): Promise<PaginatedEmailLogs> {
+  const query = new URLSearchParams();
+  if (params.companyId) query.set("companyId", params.companyId);
+  if (params.status) query.set("status", params.status);
+  if (params.templateType) query.set("templateType", params.templateType);
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedEmailLogs>(`/email-log${qs ? `?${qs}` : ""}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(params.companyId ? { "X-Company-Id": params.companyId } : {}),
+    },
+  });
+}
+
 export async function listAuditLog(
   token: string,
   params: { companyId?: string; entityType?: string; entityId?: string; page?: number; limit?: number }
@@ -1290,5 +1509,309 @@ export async function listAuditLog(
       Authorization: `Bearer ${token}`,
       ...(params.companyId ? { "X-Company-Id": params.companyId } : {}),
     },
+  });
+}
+
+// --- Employee Groups (Phase 3 — audience/targeting sets, roadmap §2.1 A2) ---
+
+export interface EmployeeGroup {
+  id: string;
+  companyId: string;
+  name: string;
+  description?: string;
+  memberEmployeeIds: string[];
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedEmployeeGroups {
+  items: EmployeeGroup[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listEmployeeGroups(
+  token: string,
+  params: { search?: string; isActive?: boolean; companyId?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedEmployeeGroups> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.isActive !== undefined) query.set("isActive", String(params.isActive));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedEmployeeGroups>(`/employee-groups${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getEmployeeGroupOptions(
+  token: string,
+  companyId?: string
+): Promise<{ id: string; name: string }[]> {
+  return apiFetch<{ id: string; name: string }[]>("/employee-groups/options", {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function createEmployeeGroup(
+  token: string,
+  data: { name: string; description?: string; memberEmployeeIds: string[] },
+  companyId?: string
+): Promise<EmployeeGroup> {
+  return apiFetch<EmployeeGroup>("/employee-groups", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function updateEmployeeGroup(
+  token: string,
+  id: string,
+  data: { name?: string; description?: string | null; memberEmployeeIds?: string[]; isActive?: boolean }
+): Promise<EmployeeGroup> {
+  return apiFetch<EmployeeGroup>(`/employee-groups/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function deleteEmployeeGroup(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/employee-groups/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Ad-hoc internal mail (FR-9.8) ---
+
+export type RecipientScopeType = "employee" | "department" | "company" | "employee_group";
+
+export interface RecipientScopeInput {
+  type: RecipientScopeType;
+  ids?: string[];
+}
+
+export interface SendAdHocMailResult {
+  recipientCount: number;
+  queuedAt: string;
+}
+
+export async function sendAdHocMail(
+  token: string,
+  data: { scope: RecipientScopeInput; subject: string; bodyHtml: string },
+  companyId?: string
+): Promise<SendAdHocMailResult> {
+  return apiFetch<SendAdHocMailResult>("/mail/send", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+// --- Employee of the Month (FR-9.3) ---
+
+export interface EmployeeOfMonthEntry {
+  id: string;
+  companyId: string;
+  employeeId: string;
+  month: number;
+  year: number;
+  citation: string;
+  publishedByEmployeeId: string;
+  publishedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedEmployeeOfMonth {
+  items: EmployeeOfMonthEntry[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listEmployeeOfMonth(
+  token: string,
+  params: { companyId?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedEmployeeOfMonth> {
+  const query = new URLSearchParams();
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedEmployeeOfMonth>(`/employee-of-month${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function publishEmployeeOfMonth(
+  token: string,
+  data: { employeeId: string; month: number; year: number; citation: string },
+  companyId?: string
+): Promise<EmployeeOfMonthEntry> {
+  return apiFetch<EmployeeOfMonthEntry>("/employee-of-month", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+// --- In-app notifications ---
+
+export interface AppNotification {
+  id: string;
+  companyId: string | null;
+  type: "approval_requested" | "approval_approved" | "approval_rejected" | "system";
+  title: string;
+  body: string;
+  link: string | null;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedNotifications {
+  items: AppNotification[];
+  total: number;
+  page: number;
+  limit: number;
+  unreadCount: number;
+}
+
+export async function listMyNotifications(
+  token: string,
+  params: { isRead?: boolean; page?: number; limit?: number } = {},
+  companyId?: string
+): Promise<PaginatedNotifications> {
+  const query = new URLSearchParams();
+  if (params.isRead !== undefined) query.set("isRead", String(params.isRead));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedNotifications>(`/notifications${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function getMyUnreadNotificationCount(
+  token: string,
+  companyId?: string
+): Promise<{ count: number }> {
+  return apiFetch<{ count: number }>("/notifications/unread-count", {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function markNotificationRead(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<AppNotification> {
+  return apiFetch<AppNotification>(`/notifications/${id}/read`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function markAllNotificationsRead(
+  token: string,
+  companyId?: string
+): Promise<{ updated: number }> {
+  return apiFetch<{ updated: number }>("/notifications/read-all", {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+// --- Approvals (Phase 3's generic approval primitive) ---
+
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "cancelled";
+
+export interface ApprovalRequestEntry {
+  id: string;
+  companyId: string;
+  entityType: string;
+  entityId: string;
+  requestedByEmployeeId: string;
+  approverEmployeeId: string;
+  status: ApprovalStatus;
+  reason: string;
+  decisionNote: string | null;
+  decidedByEmployeeId: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedApprovalRequests {
+  items: ApprovalRequestEntry[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function submitApprovalRequest(
+  token: string,
+  data: { entityType: string; entityId: string; approverEmployeeId: string; reason: string },
+  companyId?: string
+): Promise<ApprovalRequestEntry> {
+  return apiFetch<ApprovalRequestEntry>("/approvals", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function listPendingApprovalsForMe(
+  token: string,
+  params: { status?: ApprovalStatus; page?: number; limit?: number } = {},
+  companyId?: string
+): Promise<PaginatedApprovalRequests> {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedApprovalRequests>(`/approvals/pending${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function listMyApprovalRequests(
+  token: string,
+  params: { status?: ApprovalStatus; page?: number; limit?: number } = {},
+  companyId?: string
+): Promise<PaginatedApprovalRequests> {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedApprovalRequests>(`/approvals/mine${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function decideApprovalRequest(
+  token: string,
+  id: string,
+  data: { decision: "approved" | "rejected"; note?: string }
+): Promise<ApprovalRequestEntry> {
+  return apiFetch<ApprovalRequestEntry>(`/approvals/${id}/decide`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function cancelApprovalRequest(token: string, id: string): Promise<ApprovalRequestEntry> {
+  return apiFetch<ApprovalRequestEntry>(`/approvals/${id}/cancel`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}` },
   });
 }

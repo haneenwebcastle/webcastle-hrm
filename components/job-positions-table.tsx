@@ -16,7 +16,7 @@ import type { JobPosition } from "@/lib/api"
 import { deleteJobPositionAction } from "@/app/dashboard/job-positions/actions"
 import { jobPositionKeys, jobPositionsListQueryOptions } from "@/lib/queries/job-positions"
 import { departmentOptionsQueryOptions } from "@/lib/queries/departments"
-import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { useConfirm } from "@/components/providers/confirm-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -60,9 +60,7 @@ export function JobPositionsTable({
     { mode: "create" } | { mode: "edit"; jobPosition: JobPosition } | null
   >(null)
 
-  const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
-  const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
-  const companyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
+  const companyId = useActiveCompanyId(initialCompanyId)
 
   const urlSearch = searchParams.get("search") ?? undefined
   const page = Number(searchParams.get("page") ?? "1")

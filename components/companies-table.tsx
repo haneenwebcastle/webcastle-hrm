@@ -14,7 +14,7 @@ import { PlusIcon, EllipsisVerticalIcon } from "lucide-react"
 
 import type { Company } from "@/lib/api"
 import { deactivateCompanyAction } from "@/app/dashboard/companies/actions"
-import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { useConfirm } from "@/components/providers/confirm-provider"
 import { companyKeys, companiesListQueryOptions } from "@/lib/queries/companies"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -62,9 +62,7 @@ export function CompaniesTable({
   const searchParams = useSearchParams()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
-  const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
-  const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
-  const selectedCompanyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
+  const selectedCompanyId = useActiveCompanyId(initialCompanyId)
   const [sheetState, setSheetState] = React.useState<
     { mode: "create" } | { mode: "edit"; company: Company } | null
   >(null)

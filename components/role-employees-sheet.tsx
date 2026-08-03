@@ -6,7 +6,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import type { Role } from "@/lib/api"
 import { roleEmployeesQueryOptions } from "@/lib/queries/roles"
 import { employeesListQueryOptions } from "@/lib/queries/employees"
-import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -46,8 +46,8 @@ export function RoleEmployeesSheet({
   onOpenChange: (open: boolean) => void
 }) {
   const [page, setPage] = React.useState(1)
-  const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
-  const companyId = role.companyId ?? storeCompanyId ?? undefined
+  const fallbackCompanyId = useActiveCompanyId()
+  const companyId = role.companyId ?? fallbackCompanyId
 
   const membershipQuery = useQuery({
     ...roleEmployeesQueryOptions(role.id, page, companyId),

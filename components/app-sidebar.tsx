@@ -20,17 +20,24 @@ import {
 } from "@/components/ui/sidebar"
 import { usePermission } from "@/lib/permissions"
 import {
+  AwardIcon,
   Building2Icon,
   BriefcaseIcon,
+  CheckCheckIcon,
   GitBranchIcon,
   HistoryIcon,
   IdCardIcon,
   KeyRoundIcon,
   LayoutDashboardIcon,
+  ListChecksIcon,
+  MailIcon,
+  MailPlusIcon,
   NetworkIcon,
+  SendIcon,
   SettingsIcon,
   ShieldIcon,
   UsersIcon,
+  UsersRoundIcon,
 } from "lucide-react"
 import Image from "next/image"
 
@@ -75,6 +82,15 @@ const ADMIN_NAV_ITEMS = [
     ],
   },
   { href: "/dashboard/audit-log", label: "Audit Log", icon: HistoryIcon, permission: "audit_log.view" },
+  { href: "/dashboard/jobs", label: "Background Jobs", icon: ListChecksIcon, permission: "jobs.view" },
+  { href: "/dashboard/email-templates", label: "Email Templates", icon: MailIcon, permission: "email_templates.view" },
+  { href: "/dashboard/email-log", label: "Email Send Log", icon: SendIcon, permission: "email_log.view" },
+  { href: "/dashboard/employee-groups", label: "Employee Groups", icon: UsersRoundIcon, permission: "employee_groups.view" },
+  // internal_mail only defines a "create" action (see module-registry.ts —
+  // sending mail has no separate "view" concept), so the nav link is gated
+  // on that instead of a .view key that doesn't exist for this module.
+  { href: "/dashboard/mail", label: "Internal Mail", icon: MailPlusIcon, permission: "internal_mail.create" },
+  { href: "/dashboard/employee-of-month", label: "Employee of the Month", icon: AwardIcon, permission: "employee_of_month.view" },
 ] as const
 
 export function AppSidebar({
@@ -146,6 +162,17 @@ export function AppSidebar({
               >
                 <LayoutDashboardIcon />
                 <span>Dashboard</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            {/* Personal to every employee, no permission gate — same as the
+                notification bell. See approval.routes.ts's header comment. */}
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                isActive={isNavItemActive("/dashboard/approvals")}
+                render={<Link href="/dashboard/approvals" />}
+              >
+                <CheckCheckIcon />
+                <span>Approvals</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

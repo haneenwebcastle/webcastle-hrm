@@ -16,7 +16,7 @@ import type { JobRole } from "@/lib/api"
 import { deleteJobRoleAction } from "@/app/dashboard/job-roles/actions"
 import { jobRoleKeys, jobRolesListQueryOptions } from "@/lib/queries/job-roles"
 import { jobPositionOptionsQueryOptions } from "@/lib/queries/job-positions"
-import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { useConfirm } from "@/components/providers/confirm-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -60,9 +60,7 @@ export function JobRolesTable({
     { mode: "create" } | { mode: "edit"; jobRole: JobRole } | null
   >(null)
 
-  const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
-  const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
-  const companyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
+  const companyId = useActiveCompanyId(initialCompanyId)
 
   const urlSearch = searchParams.get("search") ?? undefined
   const page = Number(searchParams.get("page") ?? "1")

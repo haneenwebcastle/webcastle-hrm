@@ -5,6 +5,7 @@ import {
   ApiError,
   deleteSettingOverride,
   listModuleSettings,
+  testMailConnection,
   writeSetting,
   type ModuleSettingView,
   type SettingScope,
@@ -61,6 +62,21 @@ export async function writeSettingAction(
     return { success: true }
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Failed to save setting" }
+  }
+}
+
+/** The Mail tab's "Test connection" button — always exercises the *saved* mail.* settings, never unsaved form edits (there's no draft-config test endpoint; save first). Requires "mail_settings.manage", distinct from the "edit" permission that gates the rest of this form. */
+export type TestMailConnectionResult = { success: true } | { error: string }
+
+export async function testMailConnectionAction(companyId?: string): Promise<TestMailConnectionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    await testMailConnection(token, companyId)
+    return { success: true }
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : "Couldn't connect to the SMTP server" }
   }
 }
 

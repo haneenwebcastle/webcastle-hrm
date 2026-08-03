@@ -15,7 +15,7 @@ import { EllipsisVerticalIcon, PlusIcon } from "lucide-react"
 import type { Role } from "@/lib/api"
 import { deleteRoleAction, duplicateRoleAction } from "@/app/dashboard/roles/actions"
 import { roleKeys, rolesListQueryOptions } from "@/lib/queries/roles"
-import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { useConfirm } from "@/components/providers/confirm-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -67,13 +67,11 @@ export function RolesTable({
   const [employeesSheetRole, setEmployeesSheetRole] = React.useState<Role | null>(null)
   const [reassignRole, setReassignRole] = React.useState<Role | null>(null)
 
-  const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
-  const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
   // `null` in the store means "All Companies" — a real, browsable state for
   // a Super Admin here (unlike Employees), so this only falls back to
   // `initialCompanyId` before hydration finishes, same race-avoidance as
   // employees-table.tsx/company-switcher.tsx.
-  const companyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
+  const companyId = useActiveCompanyId(initialCompanyId)
 
   // URL is still the source of truth for filter/pagination state (per the
   // project's state-management rules) — the difference from before is that

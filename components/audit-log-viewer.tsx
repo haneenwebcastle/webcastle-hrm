@@ -6,6 +6,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 
 import type { AuditLogEntry } from "@/lib/api"
 import { auditLogListQueryOptions } from "@/lib/queries/audit-log"
+import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -20,17 +21,20 @@ import {
 /** Read-only by design — see audit-log.routes.ts's doc comment: no write endpoint exists for this collection at all. */
 export function AuditLogViewer({
   initialPage,
-  companyId,
+  companyId: initialCompanyId,
 }: {
   initialPage: number
-  // Only meaningful for (and required by the API for) a Super Admin actor —
-  // see audit-log/page.tsx. A non-superadmin's own company is applied
-  // server-side regardless of what's passed here.
+  // Cookie-derived, only meaningful for (and required by the API for) a
+  // Super Admin actor — see audit-log/page.tsx. A non-superadmin's own
+  // company is applied server-side regardless. Used only until the Zustand
+  // store rehydrates (see `companyId` below) — same live-switch pattern as
+  // employees-table.tsx / job-runs-table.tsx.
   companyId?: string
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [expandedId, setExpandedId] = React.useState<string | null>(null)
+  const companyId = useActiveCompanyId(initialCompanyId)
 
   const page = Number(searchParams.get("page") ?? String(initialPage))
   const { data, isPending, isFetching, isError, error } = useQuery({

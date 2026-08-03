@@ -112,8 +112,12 @@ export function EmployeeProfileSheet({
   const queryClient = useQueryClient()
   const [tab, setTab] = React.useState<"personal" | "employment">("personal")
 
-  const [gender, setGender] = React.useState<Gender | "">(membership.employeeGender ?? "")
-  const [dateOfBirth, setDateOfBirth] = React.useState(toDateInputValue(membership.employeeDateOfBirth))
+  const [gender, setGender] = React.useState<Gender | "">(
+    membership.employeeGender ?? ""
+  )
+  const [dateOfBirth, setDateOfBirth] = React.useState(
+    toDateInputValue(membership.employeeDateOfBirth)
+  )
   const [maritalStatus, setMaritalStatus] = React.useState<MaritalStatus | "">(
     membership.employeeMaritalStatus ?? ""
   )
@@ -135,15 +139,24 @@ export function EmployeeProfileSheet({
   const [emergencyContactPhone, setEmergencyContactPhone] = React.useState(
     membership.employeeEmergencyContactPhone ?? ""
   )
-  const [emergencyContactRelation, setEmergencyContactRelation] = React.useState(
-    membership.employeeEmergencyContactRelation ?? ""
-  )
+  const [emergencyContactRelation, setEmergencyContactRelation] =
+    React.useState(membership.employeeEmergencyContactRelation ?? "")
 
-  const [bankName, setBankName] = React.useState(membership.employeeBankName ?? "")
-  const [bankBranch, setBankBranch] = React.useState(membership.employeeBankBranch ?? "")
-  const [bankCountry, setBankCountry] = React.useState(membership.employeeBankCountry ?? "")
-  const [bankState, setBankState] = React.useState(membership.employeeBankState ?? "")
-  const [bankCity, setBankCity] = React.useState(membership.employeeBankCity ?? "")
+  const [bankName, setBankName] = React.useState(
+    membership.employeeBankName ?? ""
+  )
+  const [bankBranch, setBankBranch] = React.useState(
+    membership.employeeBankBranch ?? ""
+  )
+  const [bankCountry, setBankCountry] = React.useState(
+    membership.employeeBankCountry ?? ""
+  )
+  const [bankState, setBankState] = React.useState(
+    membership.employeeBankState ?? ""
+  )
+  const [bankCity, setBankCity] = React.useState(
+    membership.employeeBankCity ?? ""
+  )
   // These three never prefill from the membership — the API never returns
   // the decrypted value on any normal read (see lib/api.ts's
   // EmployeeBankFields), only the masked Last4 shown via `revealed` below.
@@ -161,26 +174,41 @@ export function EmployeeProfileSheet({
   const [workEmail, setWorkEmail] = React.useState(membership.workEmail ?? "")
   const [workPhone, setWorkPhone] = React.useState(membership.workPhone ?? "")
   const [shift, setShift] = React.useState(membership.shift ?? "")
-  const [workType, setWorkType] = React.useState<WorkType | "">(membership.workType ?? "")
-  const [employmentType, setEmploymentType] = React.useState<EmploymentType | "">(
-    membership.employmentType ?? ""
+  const [workType, setWorkType] = React.useState<WorkType | "">(
+    membership.workType ?? ""
   )
+  const [employmentType, setEmploymentType] = React.useState<
+    EmploymentType | ""
+  >(membership.employmentType ?? "")
   const [location, setLocation] = React.useState(membership.location ?? "")
-  const [contractEndDate, setContractEndDate] = React.useState(toDateInputValue(membership.contractEndDate))
+  const [contractEndDate, setContractEndDate] = React.useState(
+    toDateInputValue(membership.contractEndDate)
+  )
+  // Drives FR-9.2's work-anniversary email — see
+  // apis/src/jobs/automated-communications.ts. Never defaulted server-side
+  // (company-membership.mongoose.ts's `joiningDate` has no schema default),
+  // so every membership is genuinely unset until entered here; the
+  // anniversary job silently skips anyone without one rather than erroring.
+  const [joiningDate, setJoiningDate] = React.useState(
+    toDateInputValue(membership.joiningDate)
+  )
 
   const [fieldError, setFieldError] = React.useState<string | null>(null)
 
   const updateEmployeeMutation = useMutation({
-    mutationFn: (data: UpdateEmployeeInput) => updateEmployeeAction(membership.employeeId, data),
+    mutationFn: (data: UpdateEmployeeInput) =>
+      updateEmployeeAction(membership.employeeId, data),
   })
   const updateMembershipMutation = useMutation({
     mutationFn: (data: UpdateMembershipProfileInput) =>
       updateMembershipProfileAction(membership.id, data, companyId),
   })
   const revealMutation = useMutation({
-    mutationFn: () => revealEmployeeBankDetailsAction(membership.employeeId, companyId),
+    mutationFn: () =>
+      revealEmployeeBankDetailsAction(membership.employeeId, companyId),
   })
-  const isSubmitting = updateEmployeeMutation.isPending || updateMembershipMutation.isPending
+  const isSubmitting =
+    updateEmployeeMutation.isPending || updateMembershipMutation.isPending
 
   const handleReveal = async () => {
     const result = await revealMutation.mutateAsync()
@@ -196,21 +224,46 @@ export function EmployeeProfileSheet({
   // round-tripping to the server for a 400 — this is what stops something
   // like a phone number field holding a pasted paragraph, which is the bug
   // that prompted adding validation here at all.
-  const validate = (): { tab: "personal" | "employment"; message: string } | null => {
+  const validate = (): {
+    tab: "personal" | "employment"
+    message: string
+  } | null => {
     if (phone && !PHONE_REGEX.test(phone)) {
-      return { tab: "personal", message: "Phone: enter 7-15 digits, optional leading +" }
+      return {
+        tab: "personal",
+        message: "Phone: enter 7-15 digits, optional leading +",
+      }
     }
     if (emergencyContactPhone && !PHONE_REGEX.test(emergencyContactPhone)) {
-      return { tab: "personal", message: "Emergency contact phone: enter 7-15 digits, optional leading +" }
+      return {
+        tab: "personal",
+        message:
+          "Emergency contact phone: enter 7-15 digits, optional leading +",
+      }
     }
     if (zipCode && !ZIP_REGEX.test(zipCode)) {
-      return { tab: "personal", message: "Zip code: 3-12 letters, numbers, spaces, or hyphens" }
+      return {
+        tab: "personal",
+        message: "Zip code: 3-12 letters, numbers, spaces, or hyphens",
+      }
     }
-    if (numberOfChildren !== "" && (Number(numberOfChildren) < 0 || Number(numberOfChildren) > 20)) {
-      return { tab: "personal", message: "Number of children: enter a value between 0 and 20" }
+    if (
+      numberOfChildren !== "" &&
+      (Number(numberOfChildren) < 0 || Number(numberOfChildren) > 20)
+    ) {
+      return {
+        tab: "personal",
+        message: "Number of children: enter a value between 0 and 20",
+      }
     }
-    if (experienceYears !== "" && (Number(experienceYears) < 0 || Number(experienceYears) > 60)) {
-      return { tab: "personal", message: "Experience: enter a value between 0 and 60 years" }
+    if (
+      experienceYears !== "" &&
+      (Number(experienceYears) < 0 || Number(experienceYears) > 60)
+    ) {
+      return {
+        tab: "personal",
+        message: "Experience: enter a value between 0 and 60 years",
+      }
     }
     if (bankAccountNumber && !BANK_ACCOUNT_REGEX.test(bankAccountNumber)) {
       return { tab: "personal", message: "Account number: 6-34 letters/digits" }
@@ -222,10 +275,16 @@ export function EmployeeProfileSheet({
       return { tab: "personal", message: "Bank Code 2: 4-11 letters/digits" }
     }
     if (workEmail && !EMAIL_REGEX.test(workEmail)) {
-      return { tab: "employment", message: "Work email: enter a valid email address" }
+      return {
+        tab: "employment",
+        message: "Work email: enter a valid email address",
+      }
     }
     if (workPhone && !PHONE_REGEX.test(workPhone)) {
-      return { tab: "employment", message: "Work phone: enter 7-15 digits, optional leading +" }
+      return {
+        tab: "employment",
+        message: "Work phone: enter 7-15 digits, optional leading +",
+      }
     }
     return null
   }
@@ -247,8 +306,12 @@ export function EmployeeProfileSheet({
       ...(gender && { gender }),
       ...(dateOfBirth && { dateOfBirth }),
       ...(maritalStatus && { maritalStatus }),
-      ...(numberOfChildren !== "" && { numberOfChildren: Number(numberOfChildren) }),
-      ...(experienceYears !== "" && { experienceYears: Number(experienceYears) }),
+      ...(numberOfChildren !== "" && {
+        numberOfChildren: Number(numberOfChildren),
+      }),
+      ...(experienceYears !== "" && {
+        experienceYears: Number(experienceYears),
+      }),
       ...(phone && { phone }),
       ...(country && { country }),
       ...(state && { state }),
@@ -268,6 +331,7 @@ export function EmployeeProfileSheet({
       ...(bankCode2 && { bankCode2 }),
     }
     const employmentData: UpdateMembershipProfileInput = {
+      ...(joiningDate && { joiningDate }),
       ...(workEmail && { workEmail }),
       ...(workPhone && { workPhone }),
       ...(shift && { shift }),
@@ -302,12 +366,15 @@ export function EmployeeProfileSheet({
         <DialogHeader>
           <DialogTitle>Profile — {membership.employeeName}</DialogTitle>
           <DialogDescription>
-            Personal/contact details apply everywhere this person works; employment details are specific
-            to this company.
+            Personal/contact details apply everywhere this person works;
+            employment details are specific to this company.
           </DialogDescription>
         </DialogHeader>
         <div className="border-b px-6 pb-2">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as "personal" | "employment")}>
+          <Tabs
+            value={tab}
+            onValueChange={(v) => setTab(v as "personal" | "employment")}
+          >
             <TabsList variant="line" className="w-full">
               <TabsTrigger value="personal" className="flex-1">
                 Personal &amp; contact
@@ -318,7 +385,7 @@ export function EmployeeProfileSheet({
             </TabsList>
           </Tabs>
         </div>
-        <div className="scrollbar-thin flex flex-1 flex-col gap-4 overflow-y-auto px-6 pt-4 pb-6">
+        <div className="flex flex-1 scrollbar-thin flex-col gap-4 overflow-y-auto px-6 pt-4 pb-6">
           {tab === "personal" && (
             <>
               <div className="grid grid-cols-2 gap-4">
@@ -326,10 +393,15 @@ export function EmployeeProfileSheet({
                   <Label>Gender</Label>
                   <Select
                     value={gender || "unset"}
-                    onValueChange={(value) => setGender(value === "unset" ? "" : (value as Gender))}
+                    onValueChange={(value) =>
+                      setGender(value === "unset" ? "" : (value as Gender))
+                    }
                     items={[
                       { label: "Not set", value: "unset" },
-                      ...GENDER_OPTIONS.map((o) => ({ label: o.label, value: o.value })),
+                      ...GENDER_OPTIONS.map((o) => ({
+                        label: o.label,
+                        value: o.value,
+                      })),
                     ]}
                   >
                     <SelectTrigger className="w-full">
@@ -361,11 +433,16 @@ export function EmployeeProfileSheet({
                   <Select
                     value={maritalStatus || "unset"}
                     onValueChange={(value) =>
-                      setMaritalStatus(value === "unset" ? "" : (value as MaritalStatus))
+                      setMaritalStatus(
+                        value === "unset" ? "" : (value as MaritalStatus)
+                      )
                     }
                     items={[
                       { label: "Not set", value: "unset" },
-                      ...MARITAL_STATUS_OPTIONS.map((o) => ({ label: o.label, value: o.value })),
+                      ...MARITAL_STATUS_OPTIONS.map((o) => ({
+                        label: o.label,
+                        value: o.value,
+                      })),
                     ]}
                   >
                     <SelectTrigger className="w-full">
@@ -466,7 +543,9 @@ export function EmployeeProfileSheet({
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="flex flex-col gap-3">
-                  <Label htmlFor="profile-ec-name">Emergency contact name</Label>
+                  <Label htmlFor="profile-ec-name">
+                    Emergency contact name
+                  </Label>
                   <Input
                     id="profile-ec-name"
                     maxLength={150}
@@ -475,7 +554,9 @@ export function EmployeeProfileSheet({
                   />
                 </div>
                 <div className="flex flex-col gap-3">
-                  <Label htmlFor="profile-ec-phone">Emergency contact phone</Label>
+                  <Label htmlFor="profile-ec-phone">
+                    Emergency contact phone
+                  </Label>
                   <Input
                     id="profile-ec-phone"
                     type="tel"
@@ -487,7 +568,9 @@ export function EmployeeProfileSheet({
                 </div>
               </div>
               <div className="flex flex-col gap-3">
-                <Label htmlFor="profile-ec-relation">Emergency contact relation</Label>
+                <Label htmlFor="profile-ec-relation">
+                  Emergency contact relation
+                </Label>
                 <Input
                   id="profile-ec-relation"
                   maxLength={100}
@@ -506,7 +589,9 @@ export function EmployeeProfileSheet({
                       onClick={() => void handleReveal()}
                       disabled={revealMutation.isPending}
                     >
-                      {revealMutation.isPending ? "Revealing…" : "Reveal account/bank codes"}
+                      {revealMutation.isPending
+                        ? "Revealing…"
+                        : "Reveal account/bank codes"}
                     </button>
                   )}
                 </div>
@@ -607,8 +692,9 @@ export function EmployeeProfileSheet({
                   </div>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Account number and bank codes are encrypted at rest and never shown by default —
-                  revealing them is logged. Leave a field blank to keep its current value.
+                  Account number and bank codes are encrypted at rest and never
+                  shown by default — revealing them is logged. Leave a field
+                  blank to keep its current value.
                 </p>
               </div>
             </>
@@ -616,6 +702,15 @@ export function EmployeeProfileSheet({
           {tab === "employment" && (
             <>
               <div className="grid grid-cols-2 gap-4">
+                <div className="flex flex-col gap-3">
+                  <Label htmlFor="profile-joining-date">Joining date</Label>
+                  <Input
+                    id="profile-joining-date"
+                    type="date"
+                    value={joiningDate}
+                    onChange={(e) => setJoiningDate(e.target.value)}
+                  />
+                </div>
                 <div className="flex flex-col gap-3">
                   <Label htmlFor="profile-work-email">Work email</Label>
                   <Input
@@ -626,6 +721,8 @@ export function EmployeeProfileSheet({
                     onChange={(e) => setWorkEmail(e.target.value)}
                   />
                 </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
                 <div className="flex flex-col gap-3">
                   <Label htmlFor="profile-work-phone">Work phone</Label>
                   <Input
@@ -637,8 +734,6 @@ export function EmployeeProfileSheet({
                     onChange={(e) => setWorkPhone(e.target.value)}
                   />
                 </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
                 <div className="flex flex-col gap-3">
                   <Label htmlFor="profile-shift">Shift</Label>
                   <Input
@@ -652,10 +747,15 @@ export function EmployeeProfileSheet({
                   <Label>Work type</Label>
                   <Select
                     value={workType || "unset"}
-                    onValueChange={(value) => setWorkType(value === "unset" ? "" : (value as WorkType))}
+                    onValueChange={(value) =>
+                      setWorkType(value === "unset" ? "" : (value as WorkType))
+                    }
                     items={[
                       { label: "Not set", value: "unset" },
-                      ...WORK_TYPE_OPTIONS.map((o) => ({ label: o.label, value: o.value })),
+                      ...WORK_TYPE_OPTIONS.map((o) => ({
+                        label: o.label,
+                        value: o.value,
+                      })),
                     ]}
                   >
                     <SelectTrigger className="w-full">
@@ -678,11 +778,16 @@ export function EmployeeProfileSheet({
                   <Select
                     value={employmentType || "unset"}
                     onValueChange={(value) =>
-                      setEmploymentType(value === "unset" ? "" : (value as EmploymentType))
+                      setEmploymentType(
+                        value === "unset" ? "" : (value as EmploymentType)
+                      )
                     }
                     items={[
                       { label: "Not set", value: "unset" },
-                      ...EMPLOYMENT_TYPE_OPTIONS.map((o) => ({ label: o.label, value: o.value })),
+                      ...EMPLOYMENT_TYPE_OPTIONS.map((o) => ({
+                        label: o.label,
+                        value: o.value,
+                      })),
                     ]}
                   >
                     <SelectTrigger className="w-full">
@@ -710,7 +815,9 @@ export function EmployeeProfileSheet({
               </div>
               {employmentType === "contract" && (
                 <div className="flex flex-col gap-3">
-                  <Label htmlFor="profile-contract-end">Contract end date</Label>
+                  <Label htmlFor="profile-contract-end">
+                    Contract end date
+                  </Label>
                   <Input
                     id="profile-contract-end"
                     type="date"
@@ -721,10 +828,14 @@ export function EmployeeProfileSheet({
               )}
             </>
           )}
-          {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}
+          {fieldError && (
+            <p className="text-sm text-destructive">{fieldError}</p>
+          )}
         </div>
         <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+          <DialogClose render={<Button variant="outline" />}>
+            Cancel
+          </DialogClose>
           <Button onClick={() => void handleSubmit()} disabled={isSubmitting}>
             {isSubmitting ? "Saving…" : "Save"}
           </Button>

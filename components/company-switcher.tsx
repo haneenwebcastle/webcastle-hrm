@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
   DropdownMenu,
@@ -63,7 +64,7 @@ export function CompanySwitcher({
   const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
   const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
   const setSelectedCompanyId = useCompanyContextStore((state) => state.setSelectedCompanyId)
-  const selectedCompanyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
+  const selectedCompanyId = useActiveCompanyId(initialCompanyId)
   // Looked up from the `companies` prop (already fully loaded server-side —
   // see app/dashboard/layout.tsx) rather than persisted itself, so there's
   // no risk of a stale cached name/logo drifting from the source of truth.

@@ -6,7 +6,7 @@ import { ChevronRightIcon, UserIcon } from "lucide-react"
 
 import type { OrgChartNode } from "@/lib/api"
 import { orgChartQueryOptions } from "@/lib/queries/company-memberships"
-import { useCompanyContextStore } from "@/lib/stores/company-context-store"
+import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -20,9 +20,7 @@ interface OrgChartTreeProps {
 // indentation/expand-collapse UX, but with no create/edit/delete actions:
 // managers are assigned from the employee org sheet, not from here.
 export function OrgChartTree({ initialCompanyId }: OrgChartTreeProps) {
-  const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
-  const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
-  const companyId = hasHydrated ? (storeCompanyId ?? undefined) : initialCompanyId
+  const companyId = useActiveCompanyId(initialCompanyId)
 
   const { data: tree = [], isPending, isFetching, isError, error } = useQuery(
     orgChartQueryOptions(companyId)
