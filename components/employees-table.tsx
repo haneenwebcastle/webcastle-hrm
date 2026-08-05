@@ -60,6 +60,7 @@ import { EmployeeRoleSheet } from "@/components/employee-role-sheet"
 import { EmployeeOrgSheet } from "@/components/employee-org-sheet"
 import { EmployeeProfileSheet } from "@/components/employee-profile-sheet"
 import { EmployeeDocumentsSheet } from "@/components/employee-documents-sheet"
+import { EmployeeShiftSheet } from "@/components/employee-shift-sheet"
 
 interface EmployeesTableProps {
   initialSearch: string
@@ -80,6 +81,7 @@ interface EmployeesTableProps {
   canViewDocuments: boolean
   canUploadDocuments: boolean
   canDeleteDocuments: boolean
+  canManageShifts: boolean
 }
 
 const LIFECYCLE_OPTIONS: { value: "active" | "inactive" | "offboarded"; label: string }[] = [
@@ -101,6 +103,7 @@ export function EmployeesTable({
   canViewDocuments,
   canUploadDocuments,
   canDeleteDocuments,
+  canManageShifts,
 }: EmployeesTableProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -120,6 +123,8 @@ export function EmployeesTable({
   const [profileSheetMembership, setProfileSheetMembership] =
     React.useState<CompanyMembershipWithEmployee | null>(null)
   const [documentsSheetMembership, setDocumentsSheetMembership] =
+    React.useState<CompanyMembershipWithEmployee | null>(null)
+  const [shiftSheetMembership, setShiftSheetMembership] =
     React.useState<CompanyMembershipWithEmployee | null>(null)
   const [companySheetTarget, setCompanySheetTarget] = React.useState<
     { employeeId: string; employeeName: string; employeeEmail: string } | null
@@ -529,6 +534,11 @@ export function EmployeesTable({
                     Documents
                   </DropdownMenuItem>
                 )}
+                {canManageShifts && (
+                  <DropdownMenuItem onClick={() => setShiftSheetMembership(membership)}>
+                    Shift & schedule
+                  </DropdownMenuItem>
+                )}
                 {canAssign && isSuperAdmin && (
                   <DropdownMenuItem
                     onClick={() =>
@@ -593,6 +603,8 @@ export function EmployeesTable({
       canAssign,
       canManageDirect,
       canDelete,
+      canViewDocuments,
+      canManageShifts,
       isSuperAdmin,
       handleSetLifecycle,
       handleRemoveMembership,
@@ -833,6 +845,16 @@ export function EmployeesTable({
           canDelete={canDeleteDocuments}
           onOpenChange={(open) => {
             if (!open) setDocumentsSheetMembership(null)
+          }}
+        />
+      )}
+
+      {shiftSheetMembership && (
+        <EmployeeShiftSheet
+          membership={shiftSheetMembership}
+          companyId={companyId}
+          onOpenChange={(open) => {
+            if (!open) setShiftSheetMembership(null)
           }}
         />
       )}

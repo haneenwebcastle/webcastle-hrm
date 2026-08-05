@@ -12,6 +12,7 @@ import {
 } from "@/app/dashboard/rotating-work-types/actions"
 import { rotatingWorkTypeKeys } from "@/lib/queries/rotating-work-types"
 import { workTypeOptionsQueryOptions } from "@/lib/queries/work-types"
+import { shiftScheduleKeys } from "@/lib/queries/shift-schedule"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -132,6 +133,8 @@ export function RotatingWorkTypeFormDialog({
       mode === "create" ? `${result.rotatingWorkType.name} created` : `${result.rotatingWorkType.name} updated`
     )
     await queryClient.invalidateQueries({ queryKey: rotatingWorkTypeKeys.all })
+    // See employee-shift-form-dialog.tsx's identical comment.
+    await queryClient.invalidateQueries({ queryKey: shiftScheduleKeys.all })
     onOpenChange(false)
   }
 

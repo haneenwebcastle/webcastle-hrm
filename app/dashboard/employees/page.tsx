@@ -139,6 +139,13 @@ export default async function EmployeesPage({
   const canViewDocuments = user.isSuperAdmin || user.permissions.includes("documents.view")
   const canUploadDocuments = user.isSuperAdmin || user.permissions.includes("documents.create")
   const canDeleteDocuments = user.isSuperAdmin || user.permissions.includes("documents.delete")
+  // Shift & Schedule (task #166/#167/#168) — gated on "shifts.assign" since
+  // it's the same permission that already governs assigning a shift to an
+  // employee at all (see module-registry.ts's "shifts" entry); viewing the
+  // derived schedule inside the sheet only needs "shifts.view", which every
+  // "shifts.assign" holder also implicitly benefits from having the sheet
+  // open for.
+  const canManageShifts = user.isSuperAdmin || user.permissions.includes("shifts.assign")
 
   return (
     <>
@@ -158,6 +165,7 @@ export default async function EmployeesPage({
             canViewDocuments={canViewDocuments}
             canUploadDocuments={canUploadDocuments}
             canDeleteDocuments={canDeleteDocuments}
+            canManageShifts={canManageShifts}
           />
         </HydrationBoundary>
       </div>

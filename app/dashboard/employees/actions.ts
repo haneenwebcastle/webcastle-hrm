@@ -6,14 +6,23 @@ import {
   addExistingEmployeeToCompany,
   assignMembershipRole,
   createEmployeeWithMembership,
+  createShiftAssignment,
+  createShiftScheduleException,
+  createWorkTypeAssignment,
   deleteEmployee,
   deleteEmployeeDocument,
   deleteMembership,
+  deleteShiftAssignment,
+  deleteShiftScheduleException,
+  deleteWorkTypeAssignment,
   getCompanyMembership,
+  getEmployeeSchedule,
   getOrgChart,
   listCompanyMemberships,
   listEmployeeDocuments,
   listEmployees,
+  listShiftAssignments,
+  listWorkTypeAssignments,
   revealEmployeeBankDetails,
   setMembershipDirectPermissions,
   setMembershipLifecycleStatus,
@@ -22,14 +31,20 @@ import {
   updateMembershipProfile,
   uploadEmployeeDocument,
   type CompanyMembershipWithEmployee,
+  type DerivedScheduleDay,
   type DirectPermissionEntry,
   type EmployeeDocument,
   type OrgChartNode,
   type PaginatedCompanyMemberships,
   type PaginatedEmployees,
   type RevealedBankDetails,
+  type ShiftAssignment,
+  type ShiftAssignmentKind,
+  type ShiftScheduleException,
   type UpdateEmployeeInput,
   type UpdateMembershipProfileInput,
+  type WorkTypeAssignment,
+  type WorkTypeAssignmentKind,
 } from "@/lib/api"
 import { getSessionToken } from "@/lib/session"
 
@@ -98,6 +113,37 @@ export async function listEmployeeDocumentsQuery(
   const token = await getSessionToken()
   if (!token) throw new Error("Not signed in")
   return listEmployeeDocuments(token, employeeId, companyId)
+}
+
+// Shift assignment history + derived schedule (Phase 4, task #166/#167) —
+// membership-scoped, same tenant/permission checks as everything else here.
+export async function listShiftAssignmentsQuery(
+  membershipId: string,
+  companyId?: string
+): Promise<ShiftAssignment[]> {
+  const token = await getSessionToken()
+  if (!token) throw new Error("Not signed in")
+  return listShiftAssignments(token, membershipId, companyId)
+}
+
+export async function getEmployeeScheduleQuery(
+  membershipId: string,
+  from: string,
+  to: string,
+  companyId?: string
+): Promise<DerivedScheduleDay[]> {
+  const token = await getSessionToken()
+  if (!token) throw new Error("Not signed in")
+  return getEmployeeSchedule(token, membershipId, from, to, companyId)
+}
+
+export async function listWorkTypeAssignmentsQuery(
+  membershipId: string,
+  companyId?: string
+): Promise<WorkTypeAssignment[]> {
+  const token = await getSessionToken()
+  if (!token) throw new Error("Not signed in")
+  return listWorkTypeAssignments(token, membershipId, companyId)
 }
 
 // --- Mutations ---
@@ -367,6 +413,141 @@ export async function deleteEmployeeDocumentAction(
   } catch (error) {
     return {
       error: error instanceof ApiError ? error.message : "Failed to delete document",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
+export type ShiftAssignmentActionResult = { success: true; assignment: ShiftAssignment } | { error: string; statusCode?: number }
+
+/** Assigning a new shift/rotation auto-closes the employee's previous open assignment server-side — see shift-assignment.service.ts's createShiftAssignment. */
+export async function createShiftAssignmentAction(
+  data: {
+    membershipId: string
+    kind: ShiftAssignmentKind
+    shiftId?: string
+    rotatingShiftId?: string
+    anchorDate?: string
+    effectiveFrom: string
+    effectiveTo?: string | null
+  },
+  companyId?: string
+): Promise<ShiftAssignmentActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    const assignment = await createShiftAssignment(token, data, companyId)
+    revalidatePath("/dashboard/employees")
+    return { success: true, assignment }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to assign shift",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
+export async function deleteShiftAssignmentAction(id: string, companyId?: string): Promise<EmployeeActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    await deleteShiftAssignment(token, id)
+    revalidatePath("/dashboard/employees")
+    return { success: true }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to remove shift assignment",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
+export type ShiftScheduleExceptionActionResult =
+  | { success: true; exception: ShiftScheduleException }
+  | { error: string; statusCode?: number }
+
+export async function createShiftScheduleExceptionAction(
+  data: { membershipId: string; date: string; isDayOff?: boolean; overrideShiftId?: string; note?: string },
+  companyId?: string
+): Promise<ShiftScheduleExceptionActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    const exception = await createShiftScheduleException(token, data, companyId)
+    revalidatePath("/dashboard/employees")
+    return { success: true, exception }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to save schedule exception",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
+export async function deleteShiftScheduleExceptionAction(
+  id: string,
+  companyId?: string
+): Promise<EmployeeActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    await deleteShiftScheduleException(token, id)
+    revalidatePath("/dashboard/employees")
+    return { success: true }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to remove schedule exception",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
+export type WorkTypeAssignmentActionResult =
+  | { success: true; assignment: WorkTypeAssignment }
+  | { error: string; statusCode?: number }
+
+export async function createWorkTypeAssignmentAction(
+  data: {
+    membershipId: string
+    kind: WorkTypeAssignmentKind
+    workTypeId?: string
+    rotatingWorkTypeId?: string
+    anchorDate?: string
+    effectiveFrom: string
+    effectiveTo?: string | null
+  },
+  companyId?: string
+): Promise<WorkTypeAssignmentActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    const assignment = await createWorkTypeAssignment(token, data, companyId)
+    revalidatePath("/dashboard/employees")
+    return { success: true, assignment }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to assign work type",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
+export async function deleteWorkTypeAssignmentAction(id: string, companyId?: string): Promise<EmployeeActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    await deleteWorkTypeAssignment(token, id)
+    revalidatePath("/dashboard/employees")
+    return { success: true }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to remove work type assignment",
       statusCode: error instanceof ApiError ? error.statusCode : undefined,
     }
   }

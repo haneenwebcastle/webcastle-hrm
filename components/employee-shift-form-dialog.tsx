@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import type { EmployeeShift } from "@/lib/api"
 import { createEmployeeShiftAction, updateEmployeeShiftAction } from "@/app/dashboard/employee-shifts/actions"
 import { employeeShiftKeys } from "@/lib/queries/employee-shifts"
+import { shiftScheduleKeys } from "@/lib/queries/shift-schedule"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -131,6 +132,12 @@ export function EmployeeShiftFormDialog({
       mode === "create" ? `${result.employeeShift.name} created` : `${result.employeeShift.name} updated`
     )
     await queryClient.invalidateQueries({ queryKey: employeeShiftKeys.all })
+    // This shift's startTime/endTime/weeklyOffDays feed directly into any
+    // employee's derived schedule (schedule.service.ts) — without this, an
+    // already-open Shift & Schedule sheet keeps showing the pre-edit values
+    // until its 30s staleTime lapses and something happens to trigger a
+    // refetch.
+    await queryClient.invalidateQueries({ queryKey: shiftScheduleKeys.all })
     onOpenChange(false)
   }
 

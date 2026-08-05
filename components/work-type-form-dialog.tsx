@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import type { WorkType } from "@/lib/api"
 import { createWorkTypeAction, updateWorkTypeAction } from "@/app/dashboard/work-types/actions"
 import { workTypeKeys } from "@/lib/queries/work-types"
+import { shiftScheduleKeys } from "@/lib/queries/shift-schedule"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -83,6 +84,9 @@ export function WorkTypeFormDialog({ mode, workType, companyId, onOpenChange }: 
 
     toast.success(mode === "create" ? `${result.workType.name} created` : `${result.workType.name} updated`)
     await queryClient.invalidateQueries({ queryKey: workTypeKeys.all })
+    // See employee-shift-form-dialog.tsx's identical comment — this work
+    // type's name feeds any employee's derived schedule display.
+    await queryClient.invalidateQueries({ queryKey: shiftScheduleKeys.all })
     onOpenChange(false)
   }
 

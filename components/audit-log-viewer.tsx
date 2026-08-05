@@ -127,6 +127,26 @@ export function AuditLogViewer({
   )
 }
 
+/**
+ * Every recordAudit() call site across the app stores whatever `before`/
+ * `after` payload it had on hand — those shapes differ per entity type
+ * (WorkType has `name`, Setting/EmailTemplate are keyed by a human `key`
+ * string, EmployeeDocument has `originalFileName`, etc.), but a handful of
+ * field names cover the overwhelming majority of them. Reading generically
+ * off `after`/`before` here means every entity type gets a readable label
+ * for free — new modules don't need a matching change in this component the
+ * way they would if this were a per-entityType switch statement — while the
+ * raw entityId (the actual, unambiguous foreign key) is still always shown
+ * alongside it, never replaced.
+ */
+const getEntityLabel = (entry: AuditLogEntry): string | null => {
+  const payload = (entry.after ?? entry.before) as Record<string, unknown> | null | undefined
+  if (!payload || typeof payload !== "object") return null
+  const candidate =
+    payload.name ?? payload.key ?? payload.slug ?? payload.originalFileName ?? payload.email;
+  return typeof candidate === "string" && candidate.length > 0 ? candidate : null
+}
+
 function AuditLogRow({
   entry,
   expanded,
@@ -136,6 +156,7 @@ function AuditLogRow({
   expanded: boolean
   onToggle: () => void
 }) {
+  const label = getEntityLabel(entry)
   return (
     <>
       <TableRow className="cursor-pointer" onClick={onToggle}>
@@ -151,9 +172,10 @@ function AuditLogRow({
         <TableCell>
           <Badge variant="outline">{entry.action}</Badge>
         </TableCell>
-        <TableCell>
+        <TableCell title={entry.entityId ?? undefined}>
           {entry.entityType}
-          {entry.entityId && <span className="text-muted-foreground"> · {entry.entityId}</span>}
+          {label && <span className="text-muted-foreground"> · {label}</span>}
+          {!label && entry.entityId && <span className="text-muted-foreground"> · {entry.entityId}</span>}
         </TableCell>
         <TableCell className="text-muted-foreground">{expanded ? "Hide" : "Details"}</TableCell>
       </TableRow>

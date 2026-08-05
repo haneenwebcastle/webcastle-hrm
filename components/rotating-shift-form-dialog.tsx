@@ -9,6 +9,7 @@ import type { RotatingShift } from "@/lib/api"
 import { createRotatingShiftAction, updateRotatingShiftAction } from "@/app/dashboard/rotating-shifts/actions"
 import { rotatingShiftKeys } from "@/lib/queries/rotating-shifts"
 import { employeeShiftOptionsQueryOptions } from "@/lib/queries/employee-shifts"
+import { shiftScheduleKeys } from "@/lib/queries/shift-schedule"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -127,6 +128,10 @@ export function RotatingShiftFormDialog({
 
     toast.success(mode === "create" ? `${result.rotatingShift.name} created` : `${result.rotatingShift.name} updated`)
     await queryClient.invalidateQueries({ queryKey: rotatingShiftKeys.all })
+    // This rotation's shiftIds/intervalDays feed directly into any assigned
+    // employee's derived schedule — see employee-shift-form-dialog.tsx's
+    // identical comment.
+    await queryClient.invalidateQueries({ queryKey: shiftScheduleKeys.all })
     onOpenChange(false)
   }
 

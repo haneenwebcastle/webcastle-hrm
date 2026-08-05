@@ -2213,6 +2213,206 @@ export async function deleteRotatingShift(token: string, id: string): Promise<nu
   });
 }
 
+// --- Shift Assignments (Phase 4 — effective-dated, task #167) ---
+
+export type ShiftAssignmentKind = "shift" | "rotation";
+
+export interface ShiftAssignment {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  kind: ShiftAssignmentKind;
+  shiftId: string | null;
+  rotatingShiftId: string | null;
+  anchorDate: string | null;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function listShiftAssignments(
+  token: string,
+  membershipId: string,
+  companyId?: string
+): Promise<ShiftAssignment[]> {
+  const query = new URLSearchParams({ membershipId });
+  return apiFetch<ShiftAssignment[]>(`/shift-assignments?${query.toString()}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function createShiftAssignment(
+  token: string,
+  data: {
+    membershipId: string;
+    kind: ShiftAssignmentKind;
+    shiftId?: string;
+    rotatingShiftId?: string;
+    anchorDate?: string;
+    effectiveFrom: string;
+    effectiveTo?: string | null;
+  },
+  companyId?: string
+): Promise<ShiftAssignment> {
+  return apiFetch<ShiftAssignment>("/shift-assignments", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function deleteShiftAssignment(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/shift-assignments/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Employee Shift Schedule derivation (Phase 4, task #166) ---
+
+export type ScheduleDaySource = "assignment" | "rotation" | "exception-off" | "exception-shift" | "none";
+
+export interface DerivedScheduleDay {
+  date: string;
+  shiftId: string | null;
+  shiftName: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  isNightShift: boolean;
+  isWeeklyOff: boolean;
+  isException: boolean;
+  source: ScheduleDaySource;
+}
+
+export async function getEmployeeSchedule(
+  token: string,
+  membershipId: string,
+  from: string,
+  to: string,
+  companyId?: string
+): Promise<DerivedScheduleDay[]> {
+  const query = new URLSearchParams({ from, to });
+  return apiFetch<DerivedScheduleDay[]>(`/employees/${membershipId}/schedule?${query.toString()}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export interface PreviewShiftDay {
+  date: string;
+  shiftId: string | null;
+  shiftName: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  isNightShift: boolean;
+}
+
+export async function previewRotatingShift(
+  token: string,
+  rotatingShiftId: string,
+  data: { from: string; to: string; anchorDate?: string },
+  companyId?: string
+): Promise<PreviewShiftDay[]> {
+  return apiFetch<PreviewShiftDay[]>(`/rotating-shifts/${rotatingShiftId}/preview`, {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export interface ShiftScheduleException {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  date: string;
+  isDayOff: boolean;
+  overrideShiftId: string | null;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function createShiftScheduleException(
+  token: string,
+  data: {
+    membershipId: string;
+    date: string;
+    isDayOff?: boolean;
+    overrideShiftId?: string;
+    note?: string;
+  },
+  companyId?: string
+): Promise<ShiftScheduleException> {
+  return apiFetch<ShiftScheduleException>("/shift-schedule-exceptions", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function deleteShiftScheduleException(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/shift-schedule-exceptions/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Work Type Assignments (Phase 4 — effective-dated, task #167) ---
+
+export type WorkTypeAssignmentKind = "workType" | "rotation";
+
+export interface WorkTypeAssignment {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  kind: WorkTypeAssignmentKind;
+  workTypeId: string | null;
+  rotatingWorkTypeId: string | null;
+  anchorDate: string | null;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function listWorkTypeAssignments(
+  token: string,
+  membershipId: string,
+  companyId?: string
+): Promise<WorkTypeAssignment[]> {
+  const query = new URLSearchParams({ membershipId });
+  return apiFetch<WorkTypeAssignment[]>(`/work-type-assignments?${query.toString()}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function createWorkTypeAssignment(
+  token: string,
+  data: {
+    membershipId: string;
+    kind: WorkTypeAssignmentKind;
+    workTypeId?: string;
+    rotatingWorkTypeId?: string;
+    anchorDate?: string;
+    effectiveFrom: string;
+    effectiveTo?: string | null;
+  },
+  companyId?: string
+): Promise<WorkTypeAssignment> {
+  return apiFetch<WorkTypeAssignment>("/work-type-assignments", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function deleteWorkTypeAssignment(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/work-type-assignments/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
 // --- Ad-hoc internal mail (FR-9.8) ---
 
 export type RecipientScopeType = "employee" | "department" | "company" | "employee_group";
