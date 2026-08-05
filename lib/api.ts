@@ -828,6 +828,9 @@ export interface CompanyMembershipWithEmployee {
   jobPositionName: string | null;
   jobRoleId: string | null;
   jobRoleName: string | null;
+  employeeTypeId: string | null;
+  employeeTypeName: string | null;
+  tags: { id: string; name: string; color: string }[];
   reportingManagerId: string | null;
   reportingManagerName: string | null;
   lifecycleStatus: "active" | "inactive" | "offboarded";
@@ -1035,6 +1038,7 @@ export interface UpdateMembershipProfileInput {
   departmentId?: string | null;
   jobPositionId?: string | null;
   jobRoleId?: string | null;
+  employeeTypeId?: string | null;
   reportingManagerId?: string | null;
   workEmail?: string;
   workPhone?: string;
@@ -1054,6 +1058,22 @@ export async function updateMembershipProfile(
   return apiFetch<CompanyMembershipWithEmployee>(`/company-memberships/${id}/profile`, {
     method: "PATCH",
     body: JSON.stringify(data),
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(companyId ? { "X-Company-Id": companyId } : {}),
+    },
+  });
+}
+
+export async function setMembershipTags(
+  token: string,
+  id: string,
+  tagIds: string[],
+  companyId?: string
+): Promise<CompanyMembershipWithEmployee> {
+  return apiFetch<CompanyMembershipWithEmployee>(`/company-memberships/${id}/tags`, {
+    method: "PUT",
+    body: JSON.stringify({ tagIds }),
     headers: {
       Authorization: `Bearer ${token}`,
       ...(companyId ? { "X-Company-Id": companyId } : {}),
@@ -1739,6 +1759,455 @@ export async function updateRotatingWorkType(
 
 export async function deleteRotatingWorkType(token: string, id: string): Promise<null> {
   return apiFetch<null>(`/rotating-work-types/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Employee Types (Phase 4 — Employee Configuration) ---
+
+export interface EmployeeType {
+  id: string;
+  companyId: string;
+  name: string;
+  description?: string;
+  probationDurationDays?: number;
+  noticePeriodDays?: number;
+  isDefault: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedEmployeeTypes {
+  items: EmployeeType[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listEmployeeTypes(
+  token: string,
+  params: { search?: string; isActive?: boolean; companyId?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedEmployeeTypes> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.isActive !== undefined) query.set("isActive", String(params.isActive));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedEmployeeTypes>(`/employee-types${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getEmployeeTypeOptions(
+  token: string,
+  companyId?: string
+): Promise<{ id: string; name: string; isDefault: boolean }[]> {
+  return apiFetch<{ id: string; name: string; isDefault: boolean }[]>("/employee-types/options", {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function createEmployeeType(
+  token: string,
+  data: {
+    name: string;
+    description?: string;
+    probationDurationDays?: number;
+    noticePeriodDays?: number;
+    isDefault?: boolean;
+  },
+  companyId?: string
+): Promise<EmployeeType> {
+  return apiFetch<EmployeeType>("/employee-types", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function updateEmployeeType(
+  token: string,
+  id: string,
+  data: {
+    name?: string;
+    description?: string | null;
+    probationDurationDays?: number | null;
+    noticePeriodDays?: number | null;
+    isDefault?: boolean;
+    isActive?: boolean;
+  }
+): Promise<EmployeeType> {
+  return apiFetch<EmployeeType>(`/employee-types/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function deleteEmployeeType(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/employee-types/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Disciplinary Action Types (Phase 4 — Employee Configuration) ---
+
+export type DisciplinaryActionSeverity = "low" | "medium" | "high" | "critical";
+
+export interface DisciplinaryActionType {
+  id: string;
+  companyId: string;
+  name: string;
+  description?: string;
+  severity: DisciplinaryActionSeverity;
+  requiresApproval: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedDisciplinaryActionTypes {
+  items: DisciplinaryActionType[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listDisciplinaryActionTypes(
+  token: string,
+  params: {
+    search?: string;
+    severity?: DisciplinaryActionSeverity;
+    isActive?: boolean;
+    companyId?: string;
+    page?: number;
+    limit?: number;
+  } = {}
+): Promise<PaginatedDisciplinaryActionTypes> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.severity) query.set("severity", params.severity);
+  if (params.isActive !== undefined) query.set("isActive", String(params.isActive));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedDisciplinaryActionTypes>(`/disciplinary-action-types${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getDisciplinaryActionTypeOptions(
+  token: string,
+  companyId?: string
+): Promise<{ id: string; name: string; severity: DisciplinaryActionSeverity; requiresApproval: boolean }[]> {
+  return apiFetch<{ id: string; name: string; severity: DisciplinaryActionSeverity; requiresApproval: boolean }[]>(`/disciplinary-action-types/options`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function createDisciplinaryActionType(
+  token: string,
+  data: {
+    name: string;
+    description?: string;
+    severity: DisciplinaryActionSeverity;
+    requiresApproval?: boolean;
+  },
+  companyId?: string
+): Promise<DisciplinaryActionType> {
+  return apiFetch<DisciplinaryActionType>("/disciplinary-action-types", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function updateDisciplinaryActionType(
+  token: string,
+  id: string,
+  data: {
+    name?: string;
+    description?: string | null;
+    severity?: DisciplinaryActionSeverity;
+    requiresApproval?: boolean;
+    isActive?: boolean;
+  }
+): Promise<DisciplinaryActionType> {
+  return apiFetch<DisciplinaryActionType>(`/disciplinary-action-types/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function deleteDisciplinaryActionType(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/disciplinary-action-types/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Employee Tags (Phase 4 — Employee Configuration) ---
+
+export interface EmployeeTag {
+  id: string;
+  companyId: string;
+  name: string;
+  color: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedEmployeeTags {
+  items: EmployeeTag[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listEmployeeTags(
+  token: string,
+  params: { search?: string; isActive?: boolean; companyId?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedEmployeeTags> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.isActive !== undefined) query.set("isActive", String(params.isActive));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedEmployeeTags>(`/employee-tags${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getEmployeeTagOptions(
+  token: string,
+  companyId?: string
+): Promise<{ id: string; name: string; color: string }[]> {
+  return apiFetch<{ id: string; name: string; color: string }[]>(`/employee-tags/options`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function createEmployeeTag(
+  token: string,
+  data: { name: string; color: string },
+  companyId?: string
+): Promise<EmployeeTag> {
+  return apiFetch<EmployeeTag>("/employee-tags", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function updateEmployeeTag(
+  token: string,
+  id: string,
+  data: { name?: string; color?: string; isActive?: boolean }
+): Promise<EmployeeTag> {
+  return apiFetch<EmployeeTag>(`/employee-tags/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function deleteEmployeeTag(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/employee-tags/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Employee Shifts (Phase 4 — Employee Configuration) ---
+
+export interface EmployeeShift {
+  id: string;
+  companyId: string;
+  name: string;
+  description?: string;
+  startTime: string;
+  endTime: string;
+  breakMinutes: number;
+  weeklyOffDays: number[];
+  graceInMinutes: number;
+  graceOutMinutes: number;
+  isNightShift: boolean;
+  isDefault: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedEmployeeShifts {
+  items: EmployeeShift[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listEmployeeShifts(
+  token: string,
+  params: { search?: string; isActive?: boolean; companyId?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedEmployeeShifts> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.isActive !== undefined) query.set("isActive", String(params.isActive));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedEmployeeShifts>(`/employee-shifts${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getEmployeeShiftOptions(
+  token: string,
+  companyId?: string
+): Promise<{ id: string; name: string; startTime: string; endTime: string; isDefault: boolean }[]> {
+  return apiFetch<{ id: string; name: string; startTime: string; endTime: string; isDefault: boolean }[]>(
+    "/employee-shifts/options",
+    {
+      headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+    }
+  );
+}
+
+export async function createEmployeeShift(
+  token: string,
+  data: {
+    name: string;
+    description?: string;
+    startTime: string;
+    endTime: string;
+    breakMinutes?: number;
+    weeklyOffDays?: number[];
+    graceInMinutes?: number;
+    graceOutMinutes?: number;
+    isDefault?: boolean;
+  },
+  companyId?: string
+): Promise<EmployeeShift> {
+  return apiFetch<EmployeeShift>("/employee-shifts", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function updateEmployeeShift(
+  token: string,
+  id: string,
+  data: {
+    name?: string;
+    description?: string | null;
+    startTime?: string;
+    endTime?: string;
+    breakMinutes?: number;
+    weeklyOffDays?: number[];
+    graceInMinutes?: number;
+    graceOutMinutes?: number;
+    isDefault?: boolean;
+    isActive?: boolean;
+  }
+): Promise<EmployeeShift> {
+  return apiFetch<EmployeeShift>(`/employee-shifts/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function deleteEmployeeShift(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/employee-shifts/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Rotating Shifts (Phase 4 — Employee Configuration) ---
+
+export interface RotatingShift {
+  id: string;
+  companyId: string;
+  name: string;
+  description?: string;
+  shiftIds: string[];
+  intervalDays: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedRotatingShifts {
+  items: RotatingShift[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listRotatingShifts(
+  token: string,
+  params: { search?: string; isActive?: boolean; companyId?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedRotatingShifts> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.isActive !== undefined) query.set("isActive", String(params.isActive));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedRotatingShifts>(`/rotating-shifts${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getRotatingShiftOptions(
+  token: string,
+  companyId?: string
+): Promise<{ id: string; name: string }[]> {
+  return apiFetch<{ id: string; name: string }[]>("/rotating-shifts/options", {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function createRotatingShift(
+  token: string,
+  data: { name: string; description?: string; shiftIds: string[]; intervalDays: number },
+  companyId?: string
+): Promise<RotatingShift> {
+  return apiFetch<RotatingShift>("/rotating-shifts", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function updateRotatingShift(
+  token: string,
+  id: string,
+  data: {
+    name?: string;
+    description?: string | null;
+    shiftIds?: string[];
+    intervalDays?: number;
+    isActive?: boolean;
+  }
+): Promise<RotatingShift> {
+  return apiFetch<RotatingShift>(`/rotating-shifts/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function deleteRotatingShift(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/rotating-shifts/${id}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
   });

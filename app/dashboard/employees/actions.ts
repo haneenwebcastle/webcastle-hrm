@@ -17,6 +17,7 @@ import {
   revealEmployeeBankDetails,
   setMembershipDirectPermissions,
   setMembershipLifecycleStatus,
+  setMembershipTags,
   updateEmployee,
   updateMembershipProfile,
   uploadEmployeeDocument,
@@ -282,6 +283,26 @@ export async function updateMembershipProfileAction(
   } catch (error) {
     return {
       error: error instanceof ApiError ? error.message : "Failed to update profile",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
+export async function setMembershipTagsAction(
+  id: string,
+  tagIds: string[],
+  companyId?: string
+): Promise<MembershipActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    const membership = await setMembershipTags(token, id, tagIds, companyId)
+    revalidatePath("/dashboard/employees")
+    return { success: true, membership }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to update tags",
       statusCode: error instanceof ApiError ? error.statusCode : undefined,
     }
   }

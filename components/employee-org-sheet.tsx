@@ -5,12 +5,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { CompanyMembershipWithEmployee } from "@/lib/api"
-import { updateMembershipProfileAction } from "@/app/dashboard/employees/actions"
+import { setMembershipTagsAction, updateMembershipProfileAction } from "@/app/dashboard/employees/actions"
 import { membershipKeys, membershipsListQueryOptions } from "@/lib/queries/company-memberships"
 import { departmentOptionsQueryOptions } from "@/lib/queries/departments"
 import { jobPositionOptionsQueryOptions } from "@/lib/queries/job-positions"
 import { jobRoleOptionsQueryOptions } from "@/lib/queries/job-roles"
+import { employeeTypeOptionsQueryOptions } from "@/lib/queries/employee-types"
+import { employeeTagOptionsQueryOptions } from "@/lib/queries/employee-tags"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -39,6 +42,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
+import { XIcon } from "lucide-react"
 
 /**
  * Sets the four org-structure fields CompanyMembership has carried since the
@@ -65,6 +69,9 @@ export function EmployeeOrgSheet({
   const [reportingManagerId, setReportingManagerId] = React.useState<string | null>(
     membership.reportingManagerId
   )
+  const [employeeTypeId, setEmployeeTypeId] = React.useState<string | null>(membership.employeeTypeId)
+  const [tagIds, setTagIds] = React.useState<string[]>(membership.tags.map((t) => t.id))
+  const [pendingTagId, setPendingTagId] = React.useState<string | undefined>(undefined)
   // The label for the currently-selected manager is already known from the
   // membership's own joined fields (see company-membership.service.ts's
   // joinEmployeeAndRole) — no need to search for it just to display what's
@@ -88,6 +95,10 @@ export function EmployeeOrgSheet({
   const { data: jobRoleOptions = [] } = useQuery(
     jobRoleOptionsQueryOptions(companyId, jobPositionId ?? undefined)
   )
+  const { data: employeeTypeOptions = [] } = useQuery(employeeTypeOptionsQueryOptions(companyId))
+  const { data: tagOptions = [] } = useQuery(employeeTagOptionsQueryOptions(companyId))
+  const tagById = React.useMemo(() => new Map(tagOptions.map((t) => [t.id, t])), [tagOptions])
+  const availableTagsToAdd = tagOptions.filter((t) => !tagIds.includes(t.id))
   // Coworkers at the same company, for the reporting-manager picker — server-
   // searched as the admin types (via the shared `search` param the employee
   // directory itself uses) rather than loading everyone into a closed list.
@@ -110,9 +121,23 @@ export function EmployeeOrgSheet({
       departmentId?: string | null
       jobPositionId?: string | null
       jobRoleId?: string | null
+      employeeTypeId?: string | null
       reportingManagerId?: string | null
     }) => updateMembershipProfileAction(membership.id, data, companyId),
   })
+  const tagsMutation = useMutation({
+    mutationFn: (ids: string[]) => setMembershipTagsAction(membership.id, ids, companyId),
+  })
+
+  const addTag = () => {
+    if (!pendingTagId) return
+    setTagIds((prev) => [...prev, pendingTagId])
+    setPendingTagId(undefined)
+  }
+
+  const removeTag = (id: string) => {
+    setTagIds((prev) => prev.filter((existing) => existing !== id))
+  }
 
   const handleDepartmentChange = (value: string | null) => {
     setDepartmentId(value)
@@ -133,12 +158,31 @@ export function EmployeeOrgSheet({
       departmentId,
       jobPositionId,
       jobRoleId,
+      employeeTypeId,
       reportingManagerId,
     })
 
     if ("error" in result) {
       toast.error(result.error)
       return
+    }
+
+    // Tags live behind a separate PUT (they're not part of the profile PATCH
+    // shape — see company-membership.service.ts's setMembershipTags) so this
+    // is a second request, not a single atomic save. Only fired when the
+    // tag set actually changed, to avoid a pointless extra request/log entry
+    // on every save when the admin only touched department/position/etc.
+    const originalTagIds = [...membership.tags.map((t) => t.id)].sort()
+    const nextTagIds = [...tagIds].sort()
+    const tagsChanged =
+      originalTagIds.length !== nextTagIds.length ||
+      originalTagIds.some((id, i) => id !== nextTagIds[i])
+    if (tagsChanged) {
+      const tagsResult = await tagsMutation.mutateAsync(tagIds)
+      if ("error" in tagsResult) {
+        toast.error(tagsResult.error)
+        return
+      }
     }
 
     toast.success(`Updated ${membership.employeeName}'s organization details`)
@@ -152,7 +196,7 @@ export function EmployeeOrgSheet({
         <DialogHeader>
           <DialogTitle>Organization — {membership.employeeName}</DialogTitle>
           <DialogDescription>
-            Department, job position, job role, and reporting manager at this company.
+            Department, job position, job role, employee type, tags, and reporting manager at this company.
           </DialogDescription>
         </DialogHeader>
         <div className="scrollbar-thin flex flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6">
@@ -226,6 +270,74 @@ export function EmployeeOrgSheet({
             </Select>
           </div>
           <div className="flex flex-col gap-3">
+            <Label>Employee type</Label>
+            <Select
+              value={employeeTypeId ?? "none"}
+              onValueChange={(value) => setEmployeeTypeId(value === "none" ? null : value)}
+              items={[
+                { label: "No employee type", value: "none" },
+                ...employeeTypeOptions.map((o) => ({ label: o.name, value: o.id })),
+              ]}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No employee type</SelectItem>
+                {employeeTypeOptions.map((o) => (
+                  <SelectItem key={o.id} value={o.id}>
+                    {o.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-3">
+            <Label>Tags</Label>
+            {tagIds.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {tagIds.map((id) => {
+                  const tag = tagById.get(id)
+                  if (!tag) return null
+                  return (
+                    <Badge key={id} style={{ backgroundColor: tag.color, color: "#fff" }} className="gap-1 pr-1">
+                      {tag.name}
+                      <button
+                        type="button"
+                        onClick={() => removeTag(id)}
+                        className="rounded-full p-0.5 hover:bg-black/20"
+                      >
+                        <XIcon className="size-3" />
+                        <span className="sr-only">Remove {tag.name}</span>
+                      </button>
+                    </Badge>
+                  )
+                })}
+              </div>
+            )}
+            <div className="flex items-center gap-2">
+              <Select
+                value={pendingTagId}
+                onValueChange={(value) => setPendingTagId(value)}
+                items={availableTagsToAdd.map((t) => ({ label: t.name, value: t.id }))}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Select a tag to add" />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableTagsToAdd.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button type="button" variant="outline" size="sm" disabled={!pendingTagId} onClick={addTag}>
+                Add
+              </Button>
+            </div>
+          </div>
+          <div className="flex flex-col gap-3">
             <Label>Reporting manager</Label>
             <Combobox
               items={managerOptions}
@@ -286,8 +398,11 @@ export function EmployeeOrgSheet({
         </div>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-          <Button onClick={() => void handleSubmit()} disabled={updateMutation.isPending}>
-            {updateMutation.isPending ? "Saving…" : "Save"}
+          <Button
+            onClick={() => void handleSubmit()}
+            disabled={updateMutation.isPending || tagsMutation.isPending}
+          >
+            {updateMutation.isPending || tagsMutation.isPending ? "Saving…" : "Save"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -76,6 +76,36 @@ const ADMIN_NAV_ITEMS = [
     icon: RepeatIcon,
     permission: "rotating_work_types.view",
   },
+  {
+    href: "/dashboard/employee-types",
+    label: "Employee Types",
+    icon: IdCardIcon,
+    permission: "employee_types.view",
+  },
+  {
+    href: "/dashboard/disciplinary-action-types",
+    label: "Disciplinary Action Types",
+    icon: ShieldIcon,
+    permission: "disciplinary_action_types.view",
+  },
+  {
+    href: "/dashboard/employee-tags",
+    label: "Employee Tags",
+    icon: AwardIcon,
+    permission: "employee_tags.view",
+  },
+  {
+    href: "/dashboard/employee-shifts",
+    label: "Shifts",
+    icon: ListChecksIcon,
+    permission: "shifts.view",
+  },
+  {
+    href: "/dashboard/rotating-shifts",
+    label: "Rotating Shifts",
+    icon: RepeatIcon,
+    permission: "shifts.view",
+  },
   { href: "/dashboard/org-chart", label: "Org Chart", icon: GitBranchIcon, permission: "employees.view" },
   { href: "/dashboard/roles", label: "Roles", icon: ShieldIcon, permission: "roles.view" },
   {
