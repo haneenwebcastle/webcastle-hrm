@@ -28,11 +28,13 @@ import {
   HistoryIcon,
   IdCardIcon,
   KeyRoundIcon,
+  LaptopIcon,
   LayoutDashboardIcon,
   ListChecksIcon,
   MailIcon,
   MailPlusIcon,
   NetworkIcon,
+  RepeatIcon,
   SendIcon,
   SettingsIcon,
   ShieldIcon,
@@ -62,6 +64,18 @@ const ADMIN_NAV_ITEMS = [
   // wasn't given a fresh key.
   { href: "/dashboard/job-positions", label: "Job Positions", icon: IdCardIcon, permission: "designations.view" },
   { href: "/dashboard/job-roles", label: "Job Roles", icon: BriefcaseIcon, permission: "job_roles.view" },
+  {
+    href: "/dashboard/work-types",
+    label: "Work Types",
+    icon: LaptopIcon,
+    permission: "work_types.view",
+  },
+  {
+    href: "/dashboard/rotating-work-types",
+    label: "Rotating Work Types",
+    icon: RepeatIcon,
+    permission: "rotating_work_types.view",
+  },
   { href: "/dashboard/org-chart", label: "Org Chart", icon: GitBranchIcon, permission: "employees.view" },
   { href: "/dashboard/roles", label: "Roles", icon: ShieldIcon, permission: "roles.view" },
   {

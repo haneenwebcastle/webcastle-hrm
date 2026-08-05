@@ -1,14 +1,25 @@
 "use client"
 
 import * as React from "react"
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { cancelApprovalRequestAction, decideApprovalRequestAction } from "@/app/dashboard/approvals/actions"
-import { approvalKeys, myApprovalRequestsQueryOptions, pendingApprovalsQueryOptions } from "@/lib/queries/approvals"
+import {
+  cancelApprovalRequestAction,
+  decideApprovalRequestAction,
+} from "@/app/dashboard/approvals/actions"
+import {
+  approvalKeys,
+  myApprovalRequestsQueryOptions,
+  pendingApprovalsQueryOptions,
+} from "@/lib/queries/approvals"
 import type { ApprovalRequestEntry, ApprovalStatus } from "@/lib/api"
 import { ApprovalStatusBadge } from "@/components/approval-status-badge"
-import { SubmitTestApprovalDialog } from "@/components/submit-test-approval-dialog"
 import { useConfirm } from "@/components/providers/confirm-provider"
 import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { Button } from "@/components/ui/button"
@@ -40,7 +51,10 @@ function humanizeEntityType(entityType: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-const STATUS_FILTER_OPTIONS: { value: ApprovalStatus | "all"; label: string }[] = [
+const STATUS_FILTER_OPTIONS: {
+  value: ApprovalStatus | "all"
+  label: string
+}[] = [
   { value: "all", label: "All statuses" },
   { value: "pending", label: "Pending" },
   { value: "approved", label: "Approved" },
@@ -59,8 +73,8 @@ const STATUS_FILTER_OPTIONS: { value: ApprovalStatus | "all"; label: string }[] 
  */
 export function ApprovalsInbox() {
   const [tab, setTab] = React.useState<"pending" | "mine">("pending")
-  const [decidingRequest, setDecidingRequest] = React.useState<ApprovalRequestEntry | null>(null)
-  const [testDialogOpen, setTestDialogOpen] = React.useState(false)
+  const [decidingRequest, setDecidingRequest] =
+    React.useState<ApprovalRequestEntry | null>(null)
 
   return (
     <div className="flex flex-col gap-4">
@@ -70,10 +84,6 @@ export function ApprovalsInbox() {
             <TabsTrigger value="pending">Waiting on me</TabsTrigger>
             <TabsTrigger value="mine">My requests</TabsTrigger>
           </TabsList>
-          {/* Temporary — see submit-test-approval-dialog.tsx's header comment. */}
-          <Button variant="outline" size="sm" onClick={() => setTestDialogOpen(true)}>
-            Submit test request
-          </Button>
         </div>
         <TabsContent value="pending" className="pt-4">
           <PendingApprovalsPanel onDecide={setDecidingRequest} />
@@ -84,14 +94,20 @@ export function ApprovalsInbox() {
       </Tabs>
 
       {decidingRequest && (
-        <DecideApprovalDialog request={decidingRequest} onOpenChange={(open) => !open && setDecidingRequest(null)} />
+        <DecideApprovalDialog
+          request={decidingRequest}
+          onOpenChange={(open) => !open && setDecidingRequest(null)}
+        />
       )}
-      {testDialogOpen && <SubmitTestApprovalDialog onOpenChange={setTestDialogOpen} />}
     </div>
   )
 }
 
-function PendingApprovalsPanel({ onDecide }: { onDecide: (request: ApprovalRequestEntry) => void }) {
+function PendingApprovalsPanel({
+  onDecide,
+}: {
+  onDecide: (request: ApprovalRequestEntry) => void
+}) {
   const [page, setPage] = React.useState(1)
   // Same live-companyId fix as notification-bell.tsx/notifications-list.tsx —
   // an approval row always belongs to exactly one company, so switching
@@ -109,19 +125,28 @@ function PendingApprovalsPanel({ onDecide }: { onDecide: (request: ApprovalReque
   const totalPages = Math.max(1, Math.ceil(total / limit))
 
   return (
-    <div className={`flex flex-col gap-3 transition-opacity ${isFetching && !isPending ? "opacity-60" : ""}`}>
+    <div
+      className={`flex flex-col gap-3 transition-opacity ${isFetching && !isPending ? "opacity-60" : ""}`}
+    >
       {isPending ? (
-        <p className="py-12 text-center text-sm text-muted-foreground">Loading…</p>
+        <p className="py-12 text-center text-sm text-muted-foreground">
+          Loading…
+        </p>
       ) : items.length === 0 ? (
         <p className="py-12 text-center text-sm text-muted-foreground">
           Nothing is waiting on your decision.
         </p>
       ) : (
         items.map((request) => (
-          <div key={request.id} className="flex items-start justify-between gap-4 rounded-lg border p-3">
+          <div
+            key={request.id}
+            className="flex items-start justify-between gap-4 rounded-lg border p-3"
+          >
             <div className="flex flex-1 flex-col gap-1">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">{humanizeEntityType(request.entityType)}</span>
+                <span className="text-sm font-medium">
+                  {humanizeEntityType(request.entityType)}
+                </span>
                 <ApprovalStatusBadge status={request.status} />
               </div>
               <p className="text-sm text-muted-foreground">{request.reason}</p>
@@ -140,10 +165,20 @@ function PendingApprovalsPanel({ onDecide }: { onDecide: (request: ApprovalReque
           Page {data?.page ?? page} of {totalPages} ({total} total)
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => p - 1)}
+          >
             Previous
           </Button>
-          <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= totalPages}
+            onClick={() => setPage((p) => p + 1)}
+          >
             Next
           </Button>
         </div>
@@ -216,29 +251,48 @@ function MyApprovalRequestsPanel() {
         </SelectContent>
       </Select>
 
-      <div className={`flex flex-col gap-3 transition-opacity ${isFetching && !isPending ? "opacity-60" : ""}`}>
+      <div
+        className={`flex flex-col gap-3 transition-opacity ${isFetching && !isPending ? "opacity-60" : ""}`}
+      >
         {isPending ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">Loading…</p>
+          <p className="py-12 text-center text-sm text-muted-foreground">
+            Loading…
+          </p>
         ) : items.length === 0 ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">You haven&apos;t submitted any requests.</p>
+          <p className="py-12 text-center text-sm text-muted-foreground">
+            You haven&apos;t submitted any requests.
+          </p>
         ) : (
           items.map((request) => (
-            <div key={request.id} className="flex items-start justify-between gap-4 rounded-lg border p-3">
+            <div
+              key={request.id}
+              className="flex items-start justify-between gap-4 rounded-lg border p-3"
+            >
               <div className="flex flex-1 flex-col gap-1">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium">{humanizeEntityType(request.entityType)}</span>
+                  <span className="text-sm font-medium">
+                    {humanizeEntityType(request.entityType)}
+                  </span>
                   <ApprovalStatusBadge status={request.status} />
                 </div>
-                <p className="text-sm text-muted-foreground">{request.reason}</p>
+                <p className="text-sm text-muted-foreground">
+                  {request.reason}
+                </p>
                 {request.decisionNote && (
-                  <p className="text-xs text-muted-foreground">Note: {request.decisionNote}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Note: {request.decisionNote}
+                  </p>
                 )}
                 <span className="text-xs text-muted-foreground">
                   Requested {new Date(request.createdAt).toLocaleString()}
                 </span>
               </div>
               {request.status === "pending" && (
-                <Button variant="outline" size="sm" onClick={() => void handleCancel(request)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleCancel(request)}
+                >
                   Cancel
                 </Button>
               )}
@@ -251,10 +305,20 @@ function MyApprovalRequestsPanel() {
           Page {data?.page ?? page} of {totalPages} ({total} total)
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => p - 1)}
+          >
             Previous
           </Button>
-          <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= totalPages}
+            onClick={() => setPage((p) => p + 1)}
+          >
             Next
           </Button>
         </div>
@@ -275,7 +339,10 @@ function DecideApprovalDialog({
 
   const decideMutation = useMutation({
     mutationFn: (decision: "approved" | "rejected") =>
-      decideApprovalRequestAction(request.id, { decision, note: note.trim() || undefined }),
+      decideApprovalRequestAction(request.id, {
+        decision,
+        note: note.trim() || undefined,
+      }),
   })
 
   const handleDecide = async (decision: "approved" | "rejected") => {
@@ -284,7 +351,9 @@ function DecideApprovalDialog({
       toast.error(result.error)
       return
     }
-    toast.success(decision === "approved" ? "Request approved" : "Request rejected")
+    toast.success(
+      decision === "approved" ? "Request approved" : "Request rejected"
+    )
     await queryClient.invalidateQueries({ queryKey: approvalKeys.all })
     onOpenChange(false)
   }
@@ -306,7 +375,9 @@ function DecideApprovalDialog({
           />
         </div>
         <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+          <DialogClose render={<Button variant="outline" />}>
+            Cancel
+          </DialogClose>
           <Button
             variant="destructive"
             onClick={() => void handleDecide("rejected")}
@@ -314,7 +385,10 @@ function DecideApprovalDialog({
           >
             Reject
           </Button>
-          <Button onClick={() => void handleDecide("approved")} disabled={decideMutation.isPending}>
+          <Button
+            onClick={() => void handleDecide("approved")}
+            disabled={decideMutation.isPending}
+          >
             Approve
           </Button>
         </DialogFooter>

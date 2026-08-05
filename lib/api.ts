@@ -1587,6 +1587,163 @@ export async function deleteEmployeeGroup(token: string, id: string): Promise<nu
   });
 }
 
+// --- Work Types (Phase 4 — Employee Configuration) ---
+
+export interface WorkType {
+  id: string;
+  companyId: string;
+  name: string;
+  description?: string;
+  isDefault: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedWorkTypes {
+  items: WorkType[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listWorkTypes(
+  token: string,
+  params: { search?: string; isActive?: boolean; companyId?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedWorkTypes> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.isActive !== undefined) query.set("isActive", String(params.isActive));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedWorkTypes>(`/work-types${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getWorkTypeOptions(
+  token: string,
+  companyId?: string
+): Promise<{ id: string; name: string; isDefault: boolean }[]> {
+  return apiFetch<{ id: string; name: string; isDefault: boolean }[]>("/work-types/options", {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function createWorkType(
+  token: string,
+  data: { name: string; description?: string; isDefault?: boolean },
+  companyId?: string
+): Promise<WorkType> {
+  return apiFetch<WorkType>("/work-types", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function updateWorkType(
+  token: string,
+  id: string,
+  data: { name?: string; description?: string | null; isDefault?: boolean; isActive?: boolean }
+): Promise<WorkType> {
+  return apiFetch<WorkType>(`/work-types/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function deleteWorkType(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/work-types/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Rotating Work Types (Phase 4 — Employee Configuration) ---
+
+export interface RotatingWorkType {
+  id: string;
+  companyId: string;
+  name: string;
+  description?: string;
+  workTypeIds: string[];
+  intervalDays: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedRotatingWorkTypes {
+  items: RotatingWorkType[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listRotatingWorkTypes(
+  token: string,
+  params: { search?: string; isActive?: boolean; companyId?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedRotatingWorkTypes> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.isActive !== undefined) query.set("isActive", String(params.isActive));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedRotatingWorkTypes>(`/rotating-work-types${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getRotatingWorkTypeOptions(
+  token: string,
+  companyId?: string
+): Promise<{ id: string; name: string }[]> {
+  return apiFetch<{ id: string; name: string }[]>("/rotating-work-types/options", {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function createRotatingWorkType(
+  token: string,
+  data: { name: string; description?: string; workTypeIds: string[]; intervalDays: number },
+  companyId?: string
+): Promise<RotatingWorkType> {
+  return apiFetch<RotatingWorkType>("/rotating-work-types", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function updateRotatingWorkType(
+  token: string,
+  id: string,
+  data: {
+    name?: string;
+    description?: string | null;
+    workTypeIds?: string[];
+    intervalDays?: number;
+    isActive?: boolean;
+  }
+): Promise<RotatingWorkType> {
+  return apiFetch<RotatingWorkType>(`/rotating-work-types/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function deleteRotatingWorkType(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/rotating-work-types/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
 // --- Ad-hoc internal mail (FR-9.8) ---
 
 export type RecipientScopeType = "employee" | "department" | "company" | "employee_group";

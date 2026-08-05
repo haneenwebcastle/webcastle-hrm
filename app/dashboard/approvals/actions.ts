@@ -56,10 +56,11 @@ export async function decideApprovalRequestAction(
   }
 }
 
-// Temporary hand-test entry point — see submit-test-approval-dialog.tsx's
-// header comment. No real feature module (Leave, Attendance Regularization)
-// exists yet to call submitApprovalRequest itself, so this is the only way
-// to generate a real row without curl/Postman until one does.
+// No admin UI currently calls this directly (the hand-test dialog that once
+// exercised it was removed once Phase 3 was verified) — kept as the generic
+// "submit for approval" server action for whichever future feature module
+// (Leave, Attendance Regularization) is first to build its own compose UI
+// on top of the approval primitive, rather than each one reinventing this.
 export async function submitApprovalRequestAction(
   data: { entityType: string; entityId: string; approverEmployeeId: string; reason: string },
   companyId?: string
