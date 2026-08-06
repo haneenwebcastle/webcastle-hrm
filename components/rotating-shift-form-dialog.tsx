@@ -236,7 +236,7 @@ export function RotatingShiftFormDialog({
             <div className="flex items-center gap-2">
               <Select
                 value={pendingAddId}
-                onValueChange={(value) => setPendingAddId(value)}
+                onValueChange={(value) => setPendingAddId(value ?? undefined)}
                 items={availableToAdd.map((s) => ({ label: s.name, value: s.id }))}
               >
                 <SelectTrigger className="w-full">

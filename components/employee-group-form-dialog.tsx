@@ -66,7 +66,9 @@ export function EmployeeGroupFormDialog({
   const [description, setDescription] = React.useState(group?.description ?? "")
   const [isActive, setIsActive] = React.useState(group?.isActive ?? true)
   const [members, setMembers] = React.useState<{ id: string; label: string; email: string }[]>([])
-  const [membersInitialized, setMembersInitialized] = React.useState(mode === "create")
+  const [membersInitialized, setMembersInitialized] = React.useState(
+    mode === "create" || (group?.memberEmployeeIds.length ?? 0) === 0
+  )
   const [memberQuery, setMemberQuery] = React.useState("")
   const debouncedMemberQuery = useDebouncedValue(memberQuery, 300)
   const [fieldError, setFieldError] = React.useState<string | null>(null)
@@ -80,21 +82,21 @@ export function EmployeeGroupFormDialog({
     ...membershipsListQueryOptions({ companyId, limit: 100 }),
     enabled: mode === "edit" && !membersInitialized && (group?.memberEmployeeIds.length ?? 0) > 0,
   })
-  React.useEffect(() => {
-    if (membersInitialized) return
-    if (mode !== "edit" || !group) return
-    if (group.memberEmployeeIds.length === 0) {
-      setMembersInitialized(true)
-      return
-    }
-    if (!existingMembersData) return
+  // "Adjust state once external data arrives" done during render (same
+  // pattern as settings-form.tsx's prevCompanyId/prevDepartmentId comment)
+  // rather than in a useEffect, which would call setState synchronously in
+  // an effect body and trigger an extra cascading render
+  // (react-hooks/set-state-in-effect). `membersInitialized` flips to true
+  // on this same render pass, so the branch below can only ever run once
+  // per dialog open.
+  if (!membersInitialized && mode === "edit" && group && existingMembersData) {
     const known = new Set(group.memberEmployeeIds)
     const resolved = existingMembersData.items
       .filter((m) => known.has(m.employeeId))
       .map((m) => ({ id: m.employeeId, label: m.employeeName, email: m.employeeEmail }))
     setMembers(resolved)
     setMembersInitialized(true)
-  }, [membersInitialized, mode, group, existingMembersData])
+  }
 
   const { data: searchData, isFetching: isSearching } = useQuery({
     ...membershipsListQueryOptions({ companyId, search: debouncedMemberQuery, limit: 20 }),
@@ -190,7 +192,7 @@ export function EmployeeGroupFormDialog({
             <Combobox
               items={searchResults}
               filter={null}
-              value={null}
+              value={null as { id: string; label: string; email: string } | null}
               onValueChange={(item) => {
                 if (item) addMember(item)
               }}

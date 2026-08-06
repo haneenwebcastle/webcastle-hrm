@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Cake, Briefcase, Trophy, Sparkles, FileEdit, Clock, Mail } from "lucide-react"
+import { Cake, Briefcase, Trophy, FileEdit, Clock, Mail } from "lucide-react"
 
 import type { EmailTemplate } from "@/lib/api"
 import { emailTemplatesListQueryOptions } from "@/lib/queries/email-templates"

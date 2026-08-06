@@ -207,7 +207,7 @@ export function SettingsForm({
         <Select
           value={selectedDepartmentId ?? "company"}
           onValueChange={(value) =>
-            setSelectedDepartmentId(value === "company" ? undefined : value)
+            setSelectedDepartmentId(!value || value === "company" ? undefined : value)
           }
           items={[
             { label: "Company-wide", value: "company" },

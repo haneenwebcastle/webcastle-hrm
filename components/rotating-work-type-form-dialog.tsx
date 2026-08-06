@@ -242,7 +242,7 @@ export function RotatingWorkTypeFormDialog({
             <div className="flex items-center gap-2">
               <Select
                 value={pendingAddId}
-                onValueChange={(value) => setPendingAddId(value)}
+                onValueChange={(value) => setPendingAddId(value ?? undefined)}
                 items={availableToAdd.map((w) => ({ label: w.name, value: w.id }))}
               >
                 <SelectTrigger className="w-full">

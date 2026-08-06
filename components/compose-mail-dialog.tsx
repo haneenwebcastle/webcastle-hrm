@@ -176,7 +176,7 @@ export function ComposeMailDialog({
               <Combobox
                 items={employeeSearchResults}
                 filter={null}
-                value={null}
+                value={null as { id: string; label: string } | null}
                 onValueChange={(item) => {
                   if (item) {
                     setSelectedEmployees((prev) => [...prev, item])

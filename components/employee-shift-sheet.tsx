@@ -127,7 +127,7 @@ export function EmployeeShiftSheet({
     }) => createShiftAssignmentAction(data, companyId),
   })
   const deleteAssignmentMutation = useMutation({
-    mutationFn: (id: string) => deleteShiftAssignmentAction(id, companyId),
+    mutationFn: (id: string) => deleteShiftAssignmentAction(id),
   })
   const exceptionMutation = useMutation({
     mutationFn: (data: { membershipId: string; date: string; isDayOff?: boolean; overrideShiftId?: string }) =>
@@ -144,7 +144,7 @@ export function EmployeeShiftSheet({
     }) => createWorkTypeAssignmentAction(data, companyId),
   })
   const deleteWorkTypeAssignmentMutation = useMutation({
-    mutationFn: (id: string) => deleteWorkTypeAssignmentAction(id, companyId),
+    mutationFn: (id: string) => deleteWorkTypeAssignmentAction(id),
   })
 
   const handleAssign = async () => {
@@ -298,7 +298,7 @@ export function EmployeeShiftSheet({
                 <Label>Shift</Label>
                 <Select
                   value={shiftId}
-                  onValueChange={(value) => setShiftId(value)}
+                  onValueChange={(value) => setShiftId(value ?? undefined)}
                   items={shiftOptions.map((s) => ({ label: `${s.name} (${s.startTime}–${s.endTime})`, value: s.id }))}
                 >
                   <SelectTrigger className="w-full">
@@ -319,7 +319,7 @@ export function EmployeeShiftSheet({
                   <Label>Rotation</Label>
                   <Select
                     value={rotatingShiftId}
-                    onValueChange={(value) => setRotatingShiftId(value)}
+                    onValueChange={(value) => setRotatingShiftId(value ?? undefined)}
                     items={rotationOptions.map((r) => ({ label: r.name, value: r.id }))}
                   >
                     <SelectTrigger className="w-full">
@@ -429,7 +429,7 @@ export function EmployeeShiftSheet({
                 <Label>Work type</Label>
                 <Select
                   value={workTypeId}
-                  onValueChange={(value) => setWorkTypeId(value)}
+                  onValueChange={(value) => setWorkTypeId(value ?? undefined)}
                   items={workTypeOptions.map((w) => ({ label: w.name, value: w.id }))}
                 >
                   <SelectTrigger className="w-full">
@@ -450,7 +450,7 @@ export function EmployeeShiftSheet({
                   <Label>Rotation</Label>
                   <Select
                     value={rotatingWorkTypeId}
-                    onValueChange={(value) => setRotatingWorkTypeId(value)}
+                    onValueChange={(value) => setRotatingWorkTypeId(value ?? undefined)}
                     items={rotatingWorkTypeOptions.map((r) => ({ label: r.name, value: r.id }))}
                   >
                     <SelectTrigger className="w-full">
@@ -555,7 +555,7 @@ export function EmployeeShiftSheet({
                 <Label>Override shift</Label>
                 <Select
                   value={exceptionShiftId}
-                  onValueChange={(value) => setExceptionShiftId(value)}
+                  onValueChange={(value) => setExceptionShiftId(value ?? undefined)}
                   items={shiftOptions.map((s) => ({ label: s.name, value: s.id }))}
                 >
                   <SelectTrigger className="w-full">

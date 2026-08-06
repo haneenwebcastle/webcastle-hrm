@@ -318,7 +318,7 @@ export function EmployeeOrgSheet({
             <div className="flex items-center gap-2">
               <Select
                 value={pendingTagId}
-                onValueChange={(value) => setPendingTagId(value)}
+                onValueChange={(value) => setPendingTagId(value ?? undefined)}
                 items={availableTagsToAdd.map((t) => ({ label: t.name, value: t.id }))}
               >
                 <SelectTrigger className="w-full">

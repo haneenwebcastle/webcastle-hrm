@@ -12,7 +12,12 @@ import { toast } from "sonner"
 import {
   cancelApprovalRequestAction,
   decideApprovalRequestAction,
+  type ApprovalActionResult,
 } from "@/app/dashboard/approvals/actions"
+import {
+  decideRegularizationRequestAction,
+  type RegularizationActionResult,
+} from "@/app/dashboard/attendance/actions"
 import {
   approvalKeys,
   myApprovalRequestsQueryOptions,
@@ -337,12 +342,31 @@ function DecideApprovalDialog({
   const queryClient = useQueryClient()
   const [note, setNote] = React.useState("")
 
-  const decideMutation = useMutation({
+  const decideMutation = useMutation<
+    ApprovalActionResult | RegularizationActionResult,
+    Error,
+    "approved" | "rejected"
+  >({
+    // AttendanceRegularization requests must be decided through their own
+    // dedicated endpoint, not the generic approval decide — the generic one
+    // only flips the ApprovalRequest ledger row's status, while
+    // attendance-regularization.service.ts's decideRegularizationRequest
+    // additionally applies the decision to the underlying Attendance row
+    // (and to the regularization doc's own status field). Deciding through
+    // the generic path here would leave the ApprovalRequest showing
+    // "approved" while the actual attendance record silently never updates.
+    // `request.entityId` (not `request.id`) is the regularization document's
+    // id, which is what that dedicated endpoint expects.
     mutationFn: (decision: "approved" | "rejected") =>
-      decideApprovalRequestAction(request.id, {
-        decision,
-        note: note.trim() || undefined,
-      }),
+      request.entityType === "AttendanceRegularization"
+        ? decideRegularizationRequestAction(request.entityId, {
+            decision,
+            note: note.trim() || undefined,
+          })
+        : decideApprovalRequestAction(request.id, {
+            decision,
+            note: note.trim() || undefined,
+          }),
   })
 
   const handleDecide = async (decision: "approved" | "rejected") => {

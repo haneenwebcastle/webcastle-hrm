@@ -448,7 +448,7 @@ export async function createShiftAssignmentAction(
   }
 }
 
-export async function deleteShiftAssignmentAction(id: string, companyId?: string): Promise<EmployeeActionResult> {
+export async function deleteShiftAssignmentAction(id: string): Promise<EmployeeActionResult> {
   const token = await getSessionToken()
   if (!token) return { error: "Not signed in" }
 
@@ -487,10 +487,7 @@ export async function createShiftScheduleExceptionAction(
   }
 }
 
-export async function deleteShiftScheduleExceptionAction(
-  id: string,
-  companyId?: string
-): Promise<EmployeeActionResult> {
+export async function deleteShiftScheduleExceptionAction(id: string): Promise<EmployeeActionResult> {
   const token = await getSessionToken()
   if (!token) return { error: "Not signed in" }
 
@@ -537,7 +534,7 @@ export async function createWorkTypeAssignmentAction(
   }
 }
 
-export async function deleteWorkTypeAssignmentAction(id: string, companyId?: string): Promise<EmployeeActionResult> {
+export async function deleteWorkTypeAssignmentAction(id: string): Promise<EmployeeActionResult> {
   const token = await getSessionToken()
   if (!token) return { error: "Not signed in" }
 

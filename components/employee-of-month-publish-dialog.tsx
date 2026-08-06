@@ -153,7 +153,7 @@ export function EmployeeOfMonthPublishDialog({
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-3">
               <Label>Month</Label>
-              <Select value={month} onValueChange={setMonth} items={MONTH_OPTIONS}>
+              <Select value={month} onValueChange={(value) => value && setMonth(value)} items={MONTH_OPTIONS}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>

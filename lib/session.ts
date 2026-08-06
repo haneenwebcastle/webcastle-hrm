@@ -34,6 +34,11 @@ export interface SessionUser {
   // "0 / exactly 1 / more than 1" companies apart. The full multi-company
   // switcher UI is separate, later work (task #78); this is just the data.
   memberships: SessionMembership[];
+  // The company this response actually resolved to acting on — `null` means
+  // "All Companies"/unscoped. Was previously computed server-side and
+  // silently dropped before reaching here; see attachAuthContext's doc
+  // comment in employee.service.ts for the full story.
+  companyId: string | null;
 }
 
 export async function getSessionToken(): Promise<string | null> {

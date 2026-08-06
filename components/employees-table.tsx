@@ -655,7 +655,7 @@ export function EmployeesTable({
       <div className="flex flex-wrap items-center gap-2">
         <Select
           value={departmentSlug ?? "all"}
-          onValueChange={(value) => handleDepartmentFilterChange(value === "all" ? undefined : value)}
+          onValueChange={(value) => handleDepartmentFilterChange(!value || value === "all" ? undefined : value)}
           items={departmentSelectItems}
         >
           <SelectTrigger className="w-[180px]">
@@ -672,7 +672,7 @@ export function EmployeesTable({
         </Select>
         <Select
           value={jobPositionSlug ?? "all"}
-          onValueChange={(value) => handleJobPositionFilterChange(value === "all" ? undefined : value)}
+          onValueChange={(value) => handleJobPositionFilterChange(!value || value === "all" ? undefined : value)}
           items={jobPositionSelectItems}
         >
           <SelectTrigger className="w-[180px]">
@@ -689,7 +689,7 @@ export function EmployeesTable({
         </Select>
         <Select
           value={jobRoleSlug ?? "all"}
-          onValueChange={(value) => handleJobRoleFilterChange(value === "all" ? undefined : value)}
+          onValueChange={(value) => handleJobRoleFilterChange(!value || value === "all" ? undefined : value)}
           items={jobRoleSelectItems}
         >
           <SelectTrigger className="w-[180px]">
@@ -706,7 +706,7 @@ export function EmployeesTable({
         </Select>
         <Select
           value={lifecycleStatus ?? "all"}
-          onValueChange={(value) => handleStatusFilterChange(value === "all" ? undefined : value)}
+          onValueChange={(value) => handleStatusFilterChange(!value || value === "all" ? undefined : value)}
           items={[{ label: "All statuses", value: "all" }, ...LIFECYCLE_OPTIONS]}
         >
           <SelectTrigger className="w-[160px]">

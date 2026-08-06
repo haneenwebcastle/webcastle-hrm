@@ -284,7 +284,7 @@ export interface PaginatedDepartments {
   limit: number;
 }
 
-const companyHeader = (companyId?: string) =>
+const companyHeader = (companyId?: string): Record<string, string> =>
   companyId ? { "X-Company-Id": companyId } : {};
 
 export async function listDepartments(
@@ -660,7 +660,11 @@ export interface RoleSummary {
 
 export type Gender = "male" | "female" | "other";
 export type MaritalStatus = "single" | "married" | "divorced" | "widowed";
-export type WorkType = "onsite" | "remote" | "hybrid";
+// Renamed from the original "WorkType" to avoid colliding with the Phase 4
+// Work Type catalog entity below (task #162) — this one is the simple
+// onsite/remote/hybrid work-arrangement field on an employee's profile,
+// unrelated to the assignable WorkType catalog module.
+export type WorkArrangement = "onsite" | "remote" | "hybrid";
 export type EmploymentType = "full_time" | "part_time" | "contract" | "intern";
 
 // Personal/contact profile fields (SRS FR-2.1, task #98) — mirrors
@@ -866,7 +870,7 @@ export interface CompanyMembershipWithEmployee {
   workEmail: string | null;
   workPhone: string | null;
   shift: string | null;
-  workType: WorkType | null;
+  workType: WorkArrangement | null;
   employmentType: EmploymentType | null;
   location: string | null;
   contractEndDate: string | null;
@@ -1043,7 +1047,7 @@ export interface UpdateMembershipProfileInput {
   workEmail?: string;
   workPhone?: string;
   shift?: string;
-  workType?: WorkType;
+  workType?: WorkArrangement;
   employmentType?: EmploymentType;
   location?: string;
   contractEndDate?: string;
@@ -2638,6 +2642,293 @@ export async function decideApprovalRequest(
 export async function cancelApprovalRequest(token: string, id: string): Promise<ApprovalRequestEntry> {
   return apiFetch<ApprovalRequestEntry>(`/approvals/${id}/cancel`, {
     method: "PATCH",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Attendance Reasons (Phase 5 — Attendance Settings + Engine) ---
+
+export type AttendanceReasonTrigger = "late" | "early_out" | "work_from_home" | "on_duty" | "regularization";
+
+export interface AttendanceReason {
+  id: string;
+  companyId: string;
+  name: string;
+  description?: string;
+  appliesTo: AttendanceReasonTrigger[];
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedAttendanceReasons {
+  items: AttendanceReason[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listAttendanceReasons(
+  token: string,
+  params: { search?: string; isActive?: boolean; companyId?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedAttendanceReasons> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.isActive !== undefined) query.set("isActive", String(params.isActive));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedAttendanceReasons>(`/attendance-reasons${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getAttendanceReasonOptions(
+  token: string,
+  companyId?: string,
+  trigger?: AttendanceReasonTrigger
+): Promise<{ id: string; name: string }[]> {
+  const query = new URLSearchParams();
+  if (trigger) query.set("trigger", trigger);
+  const qs = query.toString();
+  return apiFetch<{ id: string; name: string }[]>(`/attendance-reasons/options${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function createAttendanceReason(
+  token: string,
+  data: { name: string; description?: string; appliesTo?: AttendanceReasonTrigger[] },
+  companyId?: string
+): Promise<AttendanceReason> {
+  return apiFetch<AttendanceReason>("/attendance-reasons", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function updateAttendanceReason(
+  token: string,
+  id: string,
+  data: { name?: string; description?: string | null; appliesTo?: AttendanceReasonTrigger[]; isActive?: boolean }
+): Promise<AttendanceReason> {
+  return apiFetch<AttendanceReason>(`/attendance-reasons/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function deleteAttendanceReason(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/attendance-reasons/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Attendance (Phase 5 — self-service check-in/out + admin views) ---
+
+export type AttendanceStatus = "present" | "half_day" | "absent" | "on_leave";
+export type AttendanceSource = "check_in" | "manual" | "biometric_import" | "auto_absent" | "auto_checkout";
+
+export interface AttendancePunch {
+  type: "in" | "out";
+  at: string;
+  source: AttendanceSource;
+  ip?: string;
+}
+
+export interface Attendance {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  date: string;
+  status: AttendanceStatus;
+  punches: AttendancePunch[];
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  isLate: boolean;
+  lateByMinutes: number;
+  isEarlyOut: boolean;
+  earlyByMinutes: number;
+  workedMinutes: number;
+  shiftId: string | null;
+  reasonId: string | null;
+  note: string | null;
+  source: AttendanceSource;
+  markedByMembershipId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedAttendance {
+  items: Attendance[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface AttendanceMonthlySummary {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  yearMonth: string;
+  presentDays: number;
+  halfDays: number;
+  absentDays: number;
+  onLeaveDays: number;
+  lateCount: number;
+  earlyOutCount: number;
+  totalWorkedMinutes: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function checkIn(
+  token: string,
+  data: { reasonId?: string } = {},
+  companyId?: string
+): Promise<Attendance> {
+  return apiFetch<Attendance>("/attendance/check-in", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function checkOut(
+  token: string,
+  data: { reasonId?: string } = {},
+  companyId?: string
+): Promise<Attendance> {
+  return apiFetch<Attendance>("/attendance/check-out", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function getTodayAttendance(token: string, companyId?: string): Promise<Attendance | null> {
+  return apiFetch<Attendance | null>("/attendance/today", {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function listAttendance(
+  token: string,
+  params: {
+    companyId?: string;
+    membershipId?: string;
+    from?: string;
+    to?: string;
+    status?: AttendanceStatus;
+    page?: number;
+    limit?: number;
+  } = {}
+): Promise<PaginatedAttendance> {
+  const query = new URLSearchParams();
+  if (params.membershipId) query.set("membershipId", params.membershipId);
+  if (params.from) query.set("from", params.from);
+  if (params.to) query.set("to", params.to);
+  if (params.status) query.set("status", params.status);
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedAttendance>(`/attendance${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getAttendanceMonthlySummary(
+  token: string,
+  params: { yearMonth: string; companyId?: string; membershipId?: string }
+): Promise<AttendanceMonthlySummary> {
+  const query = new URLSearchParams();
+  query.set("yearMonth", params.yearMonth);
+  if (params.membershipId) query.set("membershipId", params.membershipId);
+  return apiFetch<AttendanceMonthlySummary>(`/attendance/summary?${query.toString()}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+// --- Attendance Regularization (Phase 5 — self-service correction requests) ---
+
+export type AttendanceRegularizationStatus = "pending" | "approved" | "rejected" | "cancelled";
+
+export interface AttendanceRegularization {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  date: string;
+  requestedStatus: AttendanceStatus;
+  requestedCheckInAt: string | null;
+  requestedCheckOutAt: string | null;
+  reasonId: string | null;
+  note: string;
+  approvalRequestId: string | null;
+  status: AttendanceRegularizationStatus;
+  appliedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedAttendanceRegularizations {
+  items: AttendanceRegularization[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function submitRegularizationRequest(
+  token: string,
+  data: {
+    date: string;
+    requestedStatus: AttendanceStatus;
+    requestedCheckInAt?: string;
+    requestedCheckOutAt?: string;
+    reasonId?: string;
+    note: string;
+    approverEmployeeId?: string;
+  },
+  companyId?: string
+): Promise<AttendanceRegularization> {
+  return apiFetch<AttendanceRegularization>("/attendance-regularizations", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function listRegularizationRequests(
+  token: string,
+  params: {
+    companyId?: string;
+    membershipId?: string;
+    status?: AttendanceRegularizationStatus;
+    page?: number;
+    limit?: number;
+  } = {}
+): Promise<PaginatedAttendanceRegularizations> {
+  const query = new URLSearchParams();
+  if (params.membershipId) query.set("membershipId", params.membershipId);
+  if (params.status) query.set("status", params.status);
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedAttendanceRegularizations>(`/attendance-regularizations${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function decideRegularizationRequest(
+  token: string,
+  id: string,
+  data: { decision: "approved" | "rejected"; note?: string }
+): Promise<AttendanceRegularization> {
+  return apiFetch<AttendanceRegularization>(`/attendance-regularizations/${id}/decide`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
     headers: { Authorization: `Bearer ${token}` },
   });
 }

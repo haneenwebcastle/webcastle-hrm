@@ -11,7 +11,7 @@ import type {
   MaritalStatus,
   UpdateEmployeeInput,
   UpdateMembershipProfileInput,
-  WorkType,
+  WorkArrangement,
 } from "@/lib/api"
 import {
   revealEmployeeBankDetailsAction,
@@ -77,7 +77,7 @@ const MARITAL_STATUS_OPTIONS: { value: MaritalStatus; label: string }[] = [
   { value: "widowed", label: "Widowed" },
 ]
 
-const WORK_TYPE_OPTIONS: { value: WorkType; label: string }[] = [
+const WORK_TYPE_OPTIONS: { value: WorkArrangement; label: string }[] = [
   { value: "onsite", label: "Onsite" },
   { value: "remote", label: "Remote" },
   { value: "hybrid", label: "Hybrid" },
@@ -174,7 +174,7 @@ export function EmployeeProfileSheet({
   const [workEmail, setWorkEmail] = React.useState(membership.workEmail ?? "")
   const [workPhone, setWorkPhone] = React.useState(membership.workPhone ?? "")
   const [shift, setShift] = React.useState(membership.shift ?? "")
-  const [workType, setWorkType] = React.useState<WorkType | "">(
+  const [workType, setWorkType] = React.useState<WorkArrangement | "">(
     membership.workType ?? ""
   )
   const [employmentType, setEmploymentType] = React.useState<
@@ -748,7 +748,7 @@ export function EmployeeProfileSheet({
                   <Select
                     value={workType || "unset"}
                     onValueChange={(value) =>
-                      setWorkType(value === "unset" ? "" : (value as WorkType))
+                      setWorkType(value === "unset" ? "" : (value as WorkArrangement))
                     }
                     items={[
                       { label: "Not set", value: "unset" },

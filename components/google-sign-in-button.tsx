@@ -4,6 +4,7 @@ import * as React from "react"
 import Script from "next/script"
 import { toast } from "sonner"
 import { Loader2Icon } from "lucide-react"
+import { useCompanyContextStore } from "@/lib/stores/company-context-store"
 
 declare global {
   interface Window {
@@ -48,12 +49,30 @@ export function GoogleSignInButton() {
         body: JSON.stringify({ idToken: response.credential }),
       })
         .then(async (res) => {
+          const body = (await res.json().catch(() => null)) as {
+            message?: string
+            user?: { companyId: string | null }
+          } | null
+
           if (!res.ok) {
-            const body = (await res.json().catch(() => null)) as {
-              message?: string
-            } | null
             throw new Error(body?.message ?? "Google sign-in failed")
           }
+
+          // Point the sidebar switcher at *this* account's own company
+          // instead of leaving whatever was last selected. Both the Zustand
+          // store and its cookie mirror persist per *browser*, not per
+          // account, so without this a second employee signing in on the
+          // same machine/browser would inherit the previous session's
+          // selection — including, confusingly, a company that isn't even
+          // one of theirs. Using the login response's own `companyId`
+          // (already correctly set for domain-matched auto-assignment, see
+          // auth.service.ts's loginWithGoogle) keeps that first-time
+          // auto-scoping behavior intact; `null` (a Super Admin with no
+          // domain match) still correctly falls back to "All Companies"
+          // rather than carrying over someone else's selection.
+          useCompanyContextStore
+            .getState()
+            .setSelectedCompanyId(body?.user?.companyId ?? null)
           window.location.href = "/dashboard"
         })
         .catch((error: unknown) => {
