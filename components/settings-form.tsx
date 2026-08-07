@@ -13,6 +13,7 @@ import {
 import { moduleSettingsQueryOptions, settingKeys } from "@/lib/queries/settings"
 import { departmentOptionsQueryOptions } from "@/lib/queries/departments"
 import { useActiveCompanyId } from "@/hooks/use-active-company-id"
+import { ChevronDownIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -96,6 +97,16 @@ export function SettingsForm({
   }
 
   const settings = data ?? []
+  // Phase 5b: "advanced" settings (an unusual, opt-in policy most companies
+  // will never touch — a late-coming deduction ratio, per-weekday grace
+  // overrides, ...) are split out and rendered under a collapsed section,
+  // off by default. A company that has no such policy never even sees
+  // these fields exist; one that does can expand the section once and find
+  // them grouped together with plain-language examples, not mixed in with
+  // the everyday settings above.
+  const basicSettings = settings.filter((s) => !s.advanced)
+  const advancedSettings = settings.filter((s) => s.advanced)
+  const [advancedExpanded, setAdvancedExpanded] = React.useState(false)
 
   const currentValue = (setting: ModuleSettingView): unknown =>
     Object.prototype.hasOwnProperty.call(dirty, setting.key) ? dirty[setting.key] : setting.value
@@ -239,61 +250,69 @@ export function SettingsForm({
         <p className="text-sm text-muted-foreground">No settings in this module yet.</p>
       ) : (
         <div className={`flex flex-col gap-6 transition-opacity ${isFetching ? "opacity-60" : ""}`}>
-          {settings.map((setting) => {
-            const editable = isEditableHere(setting)
-            const hasOwnOverrideHere =
-              selectedDepartmentId != null &&
-              setting.resolvedAt === "department" &&
-              setting.resolvedScopeId === selectedDepartmentId
-            return (
-              <div
-                key={setting.key}
-                className="flex flex-col gap-2 border-b pb-6 last:border-b-0 last:pb-0"
+          {basicSettings.map((setting) => (
+            <SettingRow
+              key={setting.key}
+              setting={setting}
+              value={currentValue(setting)}
+              onChange={(value) => setValue(setting.key, value)}
+              editable={isEditableHere(setting)}
+              hasOwnOverrideHere={
+                selectedDepartmentId != null &&
+                setting.resolvedAt === "department" &&
+                setting.resolvedScopeId === selectedDepartmentId
+              }
+              selectedDepartmentId={selectedDepartmentId}
+              canEdit={canEdit}
+              clearingKey={clearingKey}
+              onClearOverride={() => void handleClearOverride(setting)}
+            />
+          ))}
+
+          {advancedSettings.length > 0 && (
+            <div className="flex flex-col gap-2 border-t pt-4">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-auto w-fit justify-start gap-1.5 p-0 text-sm font-medium text-muted-foreground hover:text-foreground"
+                onClick={() => setAdvancedExpanded((prev) => !prev)}
               >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor={setting.key}>{setting.label}</Label>
-                    {setting.description && (
-                      <p className="max-w-2xl text-xs text-muted-foreground">{setting.description}</p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {selectedDepartmentId && !editable && (
-                      <Badge variant="outline" className="text-muted-foreground">
-                        Company-wide only
-                      </Badge>
-                    )}
-                    {selectedDepartmentId && editable && (
-                      <Badge variant={hasOwnOverrideHere ? "default" : "secondary"}>
-                        {hasOwnOverrideHere ? "Overridden here" : "Inherited"}
-                      </Badge>
-                    )}
-                    {setting.isLocked && (
-                      <span className="text-xs text-muted-foreground">Locked</span>
-                    )}
-                    {canEdit && hasOwnOverrideHere && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-auto p-0 text-xs underline-offset-2 hover:underline"
-                        disabled={clearingKey === setting.key}
-                        onClick={() => void handleClearOverride(setting)}
-                      >
-                        {clearingKey === setting.key ? "Clearing…" : "Clear override"}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-                <SettingControl
-                  id={setting.key}
-                  setting={setting}
-                  value={currentValue(setting)}
-                  onChange={(value) => setValue(setting.key, value)}
-                  disabled={!canEdit || setting.isLocked || !editable}
+                <ChevronDownIcon
+                  className={`size-4 transition-transform ${advancedExpanded ? "rotate-180" : ""}`}
                 />
-              </div>
-            )
-          })}
+                Advanced
+              </Button>
+              {!advancedExpanded && (
+                <p className="text-xs text-muted-foreground">
+                  Unusual policies most companies don&apos;t need — expand only if yours has one of these rules.
+                </p>
+              )}
+              {advancedExpanded && (
+                <div className="flex flex-col gap-6 pt-2">
+                  {advancedSettings.map((setting) => (
+                    <SettingRow
+                      key={setting.key}
+                      setting={setting}
+                      value={currentValue(setting)}
+                      onChange={(value) => setValue(setting.key, value)}
+                      editable={isEditableHere(setting)}
+                      hasOwnOverrideHere={
+                        selectedDepartmentId != null &&
+                        setting.resolvedAt === "department" &&
+                        setting.resolvedScopeId === selectedDepartmentId
+                      }
+                      selectedDepartmentId={selectedDepartmentId}
+                      canEdit={canEdit}
+                      clearingKey={clearingKey}
+                      onClearOverride={() => void handleClearOverride(setting)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {canEdit && (
             <div className="flex justify-end gap-2">
               {module === "mail_settings" && !selectedDepartmentId && (
@@ -313,6 +332,76 @@ export function SettingsForm({
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+/** One setting's label/description/control/badges — extracted so the same row markup renders both the regular list and the Phase 5b "Advanced" collapsed section without duplicating this block. */
+function SettingRow({
+  setting,
+  value,
+  onChange,
+  editable,
+  hasOwnOverrideHere,
+  selectedDepartmentId,
+  canEdit,
+  clearingKey,
+  onClearOverride,
+}: {
+  setting: ModuleSettingView
+  value: unknown
+  onChange: (value: unknown) => void
+  editable: boolean
+  hasOwnOverrideHere: boolean
+  selectedDepartmentId: string | undefined
+  canEdit: boolean
+  clearingKey: string | null
+  onClearOverride: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-2 border-b pb-6 last:border-b-0 last:pb-0">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={setting.key}>{setting.label}</Label>
+          {setting.description && (
+            <p className="max-w-2xl text-xs text-muted-foreground">{setting.description}</p>
+          )}
+          {setting.example && (
+            <p className="max-w-2xl text-xs text-muted-foreground italic">{setting.example}</p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {selectedDepartmentId && !editable && (
+            <Badge variant="outline" className="text-muted-foreground">
+              Company-wide only
+            </Badge>
+          )}
+          {selectedDepartmentId && editable && (
+            <Badge variant={hasOwnOverrideHere ? "default" : "secondary"}>
+              {hasOwnOverrideHere ? "Overridden here" : "Inherited"}
+            </Badge>
+          )}
+          {setting.isLocked && <span className="text-xs text-muted-foreground">Locked</span>}
+          {canEdit && hasOwnOverrideHere && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-auto p-0 text-xs underline-offset-2 hover:underline"
+              disabled={clearingKey === setting.key}
+              onClick={onClearOverride}
+            >
+              {clearingKey === setting.key ? "Clearing…" : "Clear override"}
+            </Button>
+          )}
+        </div>
+      </div>
+      <SettingControl
+        id={setting.key}
+        setting={setting}
+        value={value}
+        onChange={onChange}
+        disabled={!canEdit || setting.isLocked || !editable}
+      />
     </div>
   )
 }

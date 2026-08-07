@@ -76,7 +76,10 @@ function ThemeHotkey() {
         return
       }
 
-      if (event.key.toLowerCase() !== "d") {
+      // event.key can be undefined for some synthetic/browser-injected
+      // keydown events (observed here from Chrome's password-manager
+      // autofill interaction on the login form) — guard rather than crash.
+      if (!event.key || event.key.toLowerCase() !== "d") {
         return
       }
 

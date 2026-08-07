@@ -64,6 +64,7 @@ export async function createRoleAction(
     name: string
     description?: string
     permissionKeys: string[]
+    isDefaultForNewMemberships?: boolean
   },
   companyId?: string
 ): Promise<RoleActionResult> {
@@ -84,7 +85,12 @@ export async function createRoleAction(
 
 export async function updateRoleAction(
   id: string,
-  data: { name?: string; description?: string; permissionKeys?: string[] }
+  data: {
+    name?: string
+    description?: string
+    permissionKeys?: string[]
+    isDefaultForNewMemberships?: boolean
+  }
 ): Promise<RoleActionResult> {
   const token = await getSessionToken()
   if (!token) return { error: "Not signed in" }

@@ -9,6 +9,7 @@ import { createRoleAction, updateRoleAction } from "@/app/dashboard/roles/action
 import { roleKeys } from "@/lib/queries/roles"
 import { permissionsGroupedQueryOptions } from "@/lib/queries/permissions"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RolePermissionPicker } from "@/components/role-permission-picker"
@@ -38,6 +39,9 @@ export function RoleFormSheet({ mode, role, companyId, onOpenChange }: RoleFormS
   const [name, setName] = React.useState(role?.name ?? "")
   const [description, setDescription] = React.useState(role?.description ?? "")
   const [selected, setSelected] = React.useState<Set<string>>(new Set(role?.permissionKeys ?? []))
+  const [isDefaultForNewMemberships, setIsDefaultForNewMemberships] = React.useState(
+    role?.isDefaultForNewMemberships ?? false
+  )
   const [fieldError, setFieldError] = React.useState<string | null>(null)
 
   // Owns its own query for the permission catalog rather than receiving it
@@ -48,12 +52,20 @@ export function RoleFormSheet({ mode, role, companyId, onOpenChange }: RoleFormS
   const { data: groupedPermissions = [] } = useQuery(permissionsGroupedQueryOptions())
 
   const createMutation = useMutation({
-    mutationFn: (data: { name: string; description?: string; permissionKeys: string[] }) =>
-      createRoleAction(data, companyId),
+    mutationFn: (data: {
+      name: string
+      description?: string
+      permissionKeys: string[]
+      isDefaultForNewMemberships?: boolean
+    }) => createRoleAction(data, companyId),
   })
   const updateMutation = useMutation({
-    mutationFn: (data: { name: string; description?: string; permissionKeys: string[] }) =>
-      updateRoleAction(role?.id ?? "", data),
+    mutationFn: (data: {
+      name: string
+      description?: string
+      permissionKeys: string[]
+      isDefaultForNewMemberships?: boolean
+    }) => updateRoleAction(role?.id ?? "", data),
   })
   const isSubmitting = createMutation.isPending || updateMutation.isPending
 
@@ -77,6 +89,7 @@ export function RoleFormSheet({ mode, role, companyId, onOpenChange }: RoleFormS
       name: name.trim(),
       description: description.trim() || undefined,
       permissionKeys: Array.from(selected),
+      isDefaultForNewMemberships,
     }
     const result =
       mode === "create"
@@ -135,6 +148,18 @@ export function RoleFormSheet({ mode, role, companyId, onOpenChange }: RoleFormS
               onChange={setSelected}
               disabled={isLocked}
             />
+          </div>
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="role-default-for-new-memberships"
+              checked={isDefaultForNewMemberships}
+              onCheckedChange={(checked) => setIsDefaultForNewMemberships(checked === true)}
+              disabled={isLocked}
+            />
+            <Label htmlFor="role-default-for-new-memberships" className="font-normal">
+              Default role for new employees — used when nobody explicitly picks a role
+              (self-registration, Google sign-in, or an invite left on &quot;No role&quot;)
+            </Label>
           </div>
           {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}
         </form>

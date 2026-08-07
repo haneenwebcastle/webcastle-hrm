@@ -18,12 +18,13 @@ import {
   type AttendanceStatus,
   type PaginatedAttendance,
   type PaginatedAttendanceRegularizations,
+  type TodayAttendance,
 } from "@/lib/api"
 import { getSessionToken } from "@/lib/session"
 
 // --- Attendance queries ---
 
-export async function getTodayAttendanceQuery(companyId?: string): Promise<Attendance | null> {
+export async function getTodayAttendanceQuery(companyId?: string): Promise<TodayAttendance | null> {
   const token = await getSessionToken()
   if (!token) throw new Error("Not signed in")
   return getTodayAttendance(token, companyId)

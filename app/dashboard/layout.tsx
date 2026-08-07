@@ -38,10 +38,16 @@ export default async function DashboardLayout({
 
   const companies = user.isSuperAdmin
     ? (await listCompanies((await getSessionToken()) ?? "", { limit: 100 })).items
-    // Only worth passing (and rendering a switcher for) when there's
-    // actually more than one company to switch between — a single-
-    // membership employee has nothing to pick from, same as before.
-    : user.memberships.length > 1
+    // Pass this for ANY membership count >= 1, not just > 1 — even a
+    // single-membership employee needs their real company name/logo shown
+    // somewhere. It used to be gated on > 1 on the theory that "nothing to
+    // switch between" means "don't bother," but that pushed every such
+    // employee onto app-sidebar.tsx's hardcoded "Web Castle" fallback
+    // instead, which is wrong for every company but WebCastle (found via
+    // susu@zoople.in). CompanySwitcher already renders a single company
+    // correctly with no dropdown confusion (allowAllCompanies is false for
+    // non-superadmins either way), so let it handle this case too.
+    : user.memberships.length > 0
       ? user.memberships.map((m) => ({ id: m.companyId, name: m.companyName }))
       : undefined
 

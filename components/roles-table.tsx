@@ -192,6 +192,11 @@ export function RolesTable({
             {!row.original.isSuperAdmin && row.original.isSystem && (
               <Badge variant="outline">Default</Badge>
             )}
+            {row.original.isDefaultForNewMemberships && (
+              <Badge variant="secondary" title="New employees get this role when nobody picks one">
+                Assigned to new employees
+              </Badge>
+            )}
           </div>
         ),
       },

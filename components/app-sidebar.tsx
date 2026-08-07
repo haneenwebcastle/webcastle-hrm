@@ -43,7 +43,6 @@ import {
   UsersIcon,
   UsersRoundIcon,
 } from "lucide-react"
-import Image from "next/image"
 
 // Companies is permission-gated like every other item here (company.view) —
 // not a hardcoded isSuperAdmin check. A Super Admin sees every company on
@@ -188,20 +187,26 @@ export function AppSidebar({
             allowAllCompanies={user.isSuperAdmin}
           />
         ) : (
+          // Reached now only when a non-Super-Admin has *zero* memberships
+          // (an unassigned/orphaned employee — see company-membership docs).
+          // This used to render unconditionally for anyone with <=1
+          // membership and hardcoded "Web Castle"/"HRM Admin" as static app
+          // branding — harmless while WebCastle was the only real tenant,
+          // but wrong for every other company's employees (found via
+          // susu@zoople.in seeing "Web Castle" in her own sidebar while
+          // actually working in Zoople). Fixed properly by having
+          // layout.tsx pass `companies` for any employee with >=1
+          // membership (not just >1), so CompanySwitcher itself — which
+          // already renders a single company correctly — handles that case
+          // instead of this hardcoded fallback.
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton size="lg" render={<Link href="/dashboard" />}>
                 <div className="flex aspect-square size-10 shrink-0 items-center justify-center">
-                  <Image
-                    width={36}
-                    height={36}
-                    src="/webcastle-logo.png"
-                    alt="Web Castle Logo"
-                    className="size-9 object-contain"
-                  />
+                  <Building2Icon className="size-6" />
                 </div>
                 <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">Web Castle</span>
+                  <span className="truncate font-medium">No company assigned</span>
                   <span className="truncate text-xs text-muted-foreground">HRM Admin</span>
                 </div>
               </SidebarMenuButton>

@@ -78,7 +78,13 @@ export function AttendanceCheckinWidget({ initialCompanyId }: { initialCompanyId
   }
 
   const isCheckedIn = !!today?.checkInAt && !today?.checkOutAt
-  const isComplete = !!today?.checkInAt && !!today?.checkOutAt
+  // A completed checkIn/checkOut pair only actually blocks a *new* check-in
+  // when attendance.multiple_punches_per_day_enabled is off — see
+  // attendance.service.ts's getTodayAttendance for where canCheckInAgain
+  // comes from. Used to be purely `!!checkInAt && !!checkOutAt`, which hid
+  // the Check In button even with that setting on, making an enabled
+  // setting look like it wasn't working.
+  const isComplete = !!today?.checkInAt && !!today?.checkOutAt && !today?.canCheckInAgain
   const isBusy = checkInMutation.isPending || checkOutMutation.isPending
 
   return (

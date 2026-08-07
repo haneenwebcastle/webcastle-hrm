@@ -52,6 +52,17 @@ export function CompanyFormSheet({ mode, company, onOpenChange }: CompanyFormShe
     mutationFn: (form: FormData) => updateCompanyAction(company?.id ?? "", form),
   })
   const isSubmitting = createMutation.isPending || updateMutation.isPending
+  // `isSubmitting` only reflects reality once React has re-rendered after
+  // the first click — a fast double-click (or an Enter-key submit landing
+  // right on top of a mouse click) can fire two requests before that render
+  // happens. A plain ref, checked synchronously before any async work
+  // starts, closes that gap outright: the second call sees it's already
+  // true and bails immediately, regardless of render timing. Surfaced by a
+  // real case — a company got created successfully on the first click, but
+  // the near-simultaneous second click's "prefix already exists" error was
+  // what the user actually saw, making a successful save look like a
+  // failure.
+  const isSubmittingRef = React.useRef(false)
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -77,7 +88,24 @@ export function CompanyFormSheet({ mode, company, onOpenChange }: CompanyFormShe
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSubmittingRef.current) {
+      // If you ever see this in the console, the guard IS catching a second
+      // call — meaning the browser really did fire handleSubmit twice (stale
+      // JS bundle from before a hot-reload, or a genuine double click). If
+      // the "already exists" bug happens WITHOUT this ever logging, the
+      // duplicate call isn't coming from this handler at all.
+      console.warn("[CompanyFormSheet] Duplicate submit blocked")
+      return
+    }
+    isSubmittingRef.current = true
+    try {
+      await submit()
+    } finally {
+      isSubmittingRef.current = false
+    }
+  }
 
+  const submit = async () => {
     if (name.trim().length < 2) {
       setFieldError("Name must be at least 2 characters")
       return
@@ -193,7 +221,22 @@ export function CompanyFormSheet({ mode, company, onOpenChange }: CompanyFormShe
         </form>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-          <Button onClick={(e) => void handleSubmit(e)} disabled={isSubmitting}>
+          <Button
+            type="button"
+            onClick={(e) => {
+              // Belt-and-suspenders: disable the button in the DOM the
+              // instant it's clicked, not just via React state (which needs
+              // a re-render to take effect). Capture the node now — React
+              // nulls out e.currentTarget once the handler returns, so it
+              // can't be read later inside the .finally() below.
+              const btn = e.currentTarget
+              btn.disabled = true
+              void handleSubmit(e).finally(() => {
+                btn.disabled = isSubmitting
+              })
+            }}
+            disabled={isSubmitting}
+          >
             {isSubmitting ? "Saving…" : "Save"}
           </Button>
         </DialogFooter>

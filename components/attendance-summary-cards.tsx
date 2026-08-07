@@ -56,6 +56,23 @@ export function AttendanceSummaryCards({ initialCompanyId }: { initialCompanyId?
           <CardTitle className="text-2xl font-semibold tabular-nums">{isPending ? "…" : totalHours}</CardTitle>
         </CardHeader>
       </Card>
+      {/*
+       * Phase 5b: the late-coming-to-deduction policy is opt-in per company
+       * (Settings → Attendance → Advanced) and most companies will never
+       * turn it on — so this card only appears at all once there's an
+       * actual nonzero deduction to show, never as an empty "0" card that'd
+       * raise "what is this?" for a company that doesn't use the policy.
+       */}
+      {!isPending && (data?.lateDeductionDays ?? 0) > 0 && (
+        <Card>
+          <CardHeader>
+            <CardDescription>Late-coming deduction</CardDescription>
+            <CardTitle className="text-2xl font-semibold tabular-nums">
+              −{data?.lateDeductionDays} day{data?.lateDeductionDays === 1 ? "" : "s"}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+      )}
     </div>
   )
 }

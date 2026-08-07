@@ -1,6 +1,7 @@
 import Image from "next/image"
 import { redirect } from "next/navigation"
 import { GoogleSignInButton } from "@/components/google-sign-in-button"
+import { PasswordAuthForm } from "@/components/password-auth-form"
 import { getCurrentUser } from "@/lib/session"
 
 export default async function LoginPage() {
@@ -39,6 +40,17 @@ export default async function LoginPage() {
 
         {/* Google Sign In Button */}
         <GoogleSignInButton />
+
+        <div className="my-4 flex w-full max-w-[340px] items-center gap-3">
+          <div className="h-px flex-1 bg-white/10" />
+          <span className="text-xs text-white/30">or</span>
+          <div className="h-px flex-1 bg-white/10" />
+        </div>
+
+        {/* Email/password — mainly for testing (e.g. domain-based company
+            auto-join with a disposable @yourcompany.com address, no real
+            Google account needed) */}
+        <PasswordAuthForm />
 
         {/* Authorized Notice */}
         <p className="mt-4 text-center text-xs font-normal text-white/40">

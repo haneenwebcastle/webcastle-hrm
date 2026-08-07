@@ -157,6 +157,10 @@ export interface Role {
   companyId: string | null;
   isSystem: boolean;
   isSuperAdmin: boolean;
+  // Whether a new membership at this company falls back to this role when
+  // nobody explicitly picks one — see apis/src/modules/role/role.mongoose.ts's
+  // doc comment. At most one true per company.
+  isDefaultForNewMemberships: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -203,7 +207,7 @@ export async function getRole(token: string, id: string): Promise<Role> {
 
 export async function createRole(
   token: string,
-  data: { name: string; description?: string; permissionKeys: string[] },
+  data: { name: string; description?: string; permissionKeys: string[]; isDefaultForNewMemberships?: boolean },
   companyId?: string
 ): Promise<Role> {
   return apiFetch<Role>("/roles", {
@@ -222,7 +226,7 @@ export async function createRole(
 export async function updateRole(
   token: string,
   id: string,
-  data: { name?: string; description?: string; permissionKeys?: string[] }
+  data: { name?: string; description?: string; permissionKeys?: string[]; isDefaultForNewMemberships?: boolean }
 ): Promise<Role> {
   return apiFetch<Role>(`/roles/${id}`, {
     method: "PATCH",
@@ -1210,6 +1214,9 @@ export interface ModuleSettingView {
   temporal: boolean;
   isSecret: boolean;
   scopes: SettingScope[];
+  /** Phase 5b — true for a setting the generic form renders under a collapsed "Advanced" section instead of the main list. */
+  advanced: boolean;
+  example: string | null;
 }
 
 export async function listModuleSettings(
@@ -2769,6 +2776,16 @@ export interface PaginatedAttendance {
   limit: number;
 }
 
+// GET /attendance/today only — every other Attendance-shaped response
+// (list, report) stays plain `Attendance`. `canCheckInAgain` reflects
+// attendance.multiple_punches_per_day_enabled, computed server-side (see
+// attendance.service.ts's getTodayAttendance) rather than the widget
+// guessing from checkInAt/checkOutAt alone — that guess used to hide the
+// Check In button even with the setting on, making it look broken.
+export interface TodayAttendance extends Attendance {
+  canCheckInAgain: boolean;
+}
+
 export interface AttendanceMonthlySummary {
   id: string;
   companyId: string;
@@ -2781,6 +2798,8 @@ export interface AttendanceMonthlySummary {
   lateCount: number;
   earlyOutCount: number;
   totalWorkedMinutes: number;
+  /** Phase 5b — 0 unless the company has turned on the late-coming-to-deduction policy (Settings → Attendance → Advanced). */
+  lateDeductionDays: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -2809,8 +2828,8 @@ export async function checkOut(
   });
 }
 
-export async function getTodayAttendance(token: string, companyId?: string): Promise<Attendance | null> {
-  return apiFetch<Attendance | null>("/attendance/today", {
+export async function getTodayAttendance(token: string, companyId?: string): Promise<TodayAttendance | null> {
+  return apiFetch<TodayAttendance | null>("/attendance/today", {
     headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
   });
 }
