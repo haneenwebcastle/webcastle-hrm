@@ -53,7 +53,14 @@ export type DepartmentActionResult = { success: true; department: Department } |
 export type DeleteDepartmentActionResult = { success: true } | { error: string; statusCode?: number }
 
 export async function createDepartmentAction(
-  data: { name: string; code?: string; description?: string; parentId?: string | null },
+  data: {
+    name: string
+    code?: string
+    description?: string
+    parentId?: string | null
+    headEmployeeId?: string | null
+    holidayCalendarId?: string | null
+  },
   companyId?: string
 ): Promise<DepartmentActionResult> {
   const token = await getSessionToken()
@@ -73,7 +80,15 @@ export async function createDepartmentAction(
 
 export async function updateDepartmentAction(
   id: string,
-  data: { name?: string; code?: string; description?: string; parentId?: string | null; isActive?: boolean }
+  data: {
+    name?: string
+    code?: string
+    description?: string
+    parentId?: string | null
+    headEmployeeId?: string | null
+    holidayCalendarId?: string | null
+    isActive?: boolean
+  }
 ): Promise<DepartmentActionResult> {
   const token = await getSessionToken()
   if (!token) return { error: "Not signed in" }

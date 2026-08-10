@@ -40,6 +40,7 @@ const ACTION_LABELS: Record<PermissionAction, string> = {
   assign: "Assign",
   manage: "Manage",
   restore: "Restore",
+  adjust: "Adjust",
 }
 
 /**

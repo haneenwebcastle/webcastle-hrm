@@ -7,6 +7,9 @@ import { toast } from "sonner"
 import type { Department } from "@/lib/api"
 import { createDepartmentAction, updateDepartmentAction } from "@/app/dashboard/departments/actions"
 import { departmentKeys, departmentOptionsQueryOptions } from "@/lib/queries/departments"
+import { membershipsListQueryOptions } from "@/lib/queries/company-memberships"
+import { holidayCalendarOptionsQueryOptions } from "@/lib/queries/holiday-calendars"
+import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -18,6 +21,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Combobox,
+  ComboboxClear,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxInputGroup,
+  ComboboxItem,
+  ComboboxLoading,
+} from "@/components/ui/combobox"
 import {
   Dialog,
   DialogClose,
@@ -54,9 +67,14 @@ export function DepartmentFormDialog({
     mode === "edit" ? (department?.parentId ?? null) : (initialParentId ?? null)
   )
   const [isActive, setIsActive] = React.useState(department?.isActive ?? true)
+  const [headEmployeeId, setHeadEmployeeId] = React.useState<string | null>(department?.headEmployeeId ?? null)
+  const [holidayCalendarId, setHolidayCalendarId] = React.useState<string | null>(
+    department?.holidayCalendarId ?? null
+  )
   const [fieldError, setFieldError] = React.useState<string | null>(null)
 
   const { data: options = [] } = useQuery(departmentOptionsQueryOptions(companyId))
+  const { data: holidayCalendarOptions = [] } = useQuery(holidayCalendarOptionsQueryOptions(companyId))
   // A department can't become its own parent, and (enforced again
   // server-side, this is just a friendlier picker) can't be moved under one
   // of its own descendants — the option list is flat with precomputed
@@ -68,9 +86,48 @@ export function DepartmentFormDialog({
       ? options.filter((o) => o.id !== department.id && !(ownPath && o.path.startsWith(`${ownPath} > `)))
       : options
 
+  // Same "server-searched combobox" pattern as employee-org-sheet.tsx's
+  // reporting-manager picker, but resolving to an Employee id (not a
+  // CompanyMembership id) — Department.headEmployeeId is an Employee
+  // pointer, since a company head shouldn't stop being "the head" if their
+  // CompanyMembership row ever gets recreated (see
+  // department.mongoose.ts's field comment).
+  const [selectedHead, setSelectedHead] = React.useState<{ id: string; label: string } | null>(null)
+  const [headQuery, setHeadQuery] = React.useState("")
+  const debouncedHeadQuery = useDebouncedValue(headQuery, 300)
+
+  // Seed the current head's display name once, in edit mode — the
+  // department doc itself only stores headEmployeeId, no joined name, so a
+  // one-off lookup by employeeId is needed (unlike reporting manager, which
+  // rides along on the membership's own already-joined fields).
+  const { data: currentHeadData } = useQuery({
+    ...membershipsListQueryOptions({ companyId, employeeId: department?.headEmployeeId ?? undefined, limit: 1 }),
+    enabled: mode === "edit" && !!department?.headEmployeeId,
+  })
+  React.useEffect(() => {
+    const match = currentHeadData?.items[0]
+    if (match && !selectedHead) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedHead({ id: match.employeeId, label: match.employeeName })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentHeadData])
+
+  const { data: headSearchData, isFetching: isSearchingHeads } = useQuery({
+    ...membershipsListQueryOptions({ companyId, search: debouncedHeadQuery, limit: 20 }),
+    enabled: debouncedHeadQuery.trim().length >= 2,
+  })
+  const headOptions = (headSearchData?.items ?? []).map((m) => ({ id: m.employeeId, label: m.employeeName }))
+
   const createMutation = useMutation({
-    mutationFn: (data: { name: string; code?: string; description?: string; parentId?: string | null }) =>
-      createDepartmentAction(data, companyId),
+    mutationFn: (data: {
+      name: string
+      code?: string
+      description?: string
+      parentId?: string | null
+      headEmployeeId?: string | null
+      holidayCalendarId?: string | null
+    }) => createDepartmentAction(data, companyId),
   })
   const updateMutation = useMutation({
     mutationFn: (data: {
@@ -78,6 +135,8 @@ export function DepartmentFormDialog({
       code?: string
       description?: string
       parentId?: string | null
+      headEmployeeId?: string | null
+      holidayCalendarId?: string | null
       isActive?: boolean
     }) => updateDepartmentAction(department?.id ?? "", data),
   })
@@ -96,6 +155,8 @@ export function DepartmentFormDialog({
       code: code.trim() || undefined,
       description: description.trim() || undefined,
       parentId,
+      headEmployeeId,
+      holidayCalendarId,
     }
     const result =
       mode === "create"
@@ -172,6 +233,86 @@ export function DepartmentFormDialog({
               </SelectContent>
             </Select>
           </div>
+
+          <div className="flex flex-col gap-3">
+            <Label>Department head (optional)</Label>
+            <Combobox
+              items={headOptions}
+              filter={null}
+              value={selectedHead}
+              onValueChange={(item) => {
+                setSelectedHead(item)
+                setHeadEmployeeId(item?.id ?? null)
+              }}
+              onInputValueChange={(value) => setHeadQuery(value)}
+              itemToStringLabel={(item) => item?.label ?? ""}
+              isItemEqualToValue={(a, b) => a?.id === b?.id}
+            >
+              <ComboboxInputGroup>
+                <ComboboxInput placeholder="Search employees by name…" />
+                <ComboboxClear />
+              </ComboboxInputGroup>
+              <ComboboxContent>
+                {isSearchingHeads ? (
+                  <ComboboxLoading />
+                ) : headQuery.trim().length < 2 ? (
+                  <p className="p-3 text-center text-sm text-muted-foreground">
+                    Type at least 2 characters to search
+                  </p>
+                ) : (
+                  <ComboboxEmpty>No matching employees found</ComboboxEmpty>
+                )}
+                {headOptions.map((item) => (
+                  <ComboboxItem key={item.id} value={item}>
+                    {item.label}
+                  </ComboboxItem>
+                ))}
+              </ComboboxContent>
+            </Combobox>
+            {selectedHead && (
+              <button
+                type="button"
+                className="self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
+                onClick={() => {
+                  setSelectedHead(null)
+                  setHeadEmployeeId(null)
+                }}
+              >
+                Clear department head
+              </button>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Resolves the &quot;department head&quot; approval step (e.g. for leave applications) for
+              employees in this department. Leave empty to fall back to the nearest parent
+              department that has one set.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            <Label>Holiday calendar (optional)</Label>
+            <Select
+              value={holidayCalendarId ?? "none"}
+              onValueChange={(value) => setHolidayCalendarId(value === "none" ? null : value)}
+              items={[
+                { label: "Use company default", value: "none" },
+                ...holidayCalendarOptions.map((o) => ({ label: o.name, value: o.id })),
+              ]}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Use company default</SelectItem>
+                {holidayCalendarOptions.map((o) => (
+                  <SelectItem key={o.id} value={o.id}>
+                    {o.name}
+                    {o.isDefault ? " (default)" : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           {mode === "edit" && (
             <div className="flex flex-col gap-3">
               <Label>Status</Label>

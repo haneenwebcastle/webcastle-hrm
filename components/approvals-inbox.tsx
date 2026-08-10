@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useSearchParams } from "next/navigation"
 import {
   keepPreviousData,
   useMutation,
@@ -18,6 +19,10 @@ import {
   decideRegularizationRequestAction,
   type RegularizationActionResult,
 } from "@/app/dashboard/attendance/actions"
+import {
+  decideLeaveApplicationAction,
+  type LeaveApplicationActionResult,
+} from "@/app/dashboard/leave-applications/actions"
 import {
   approvalKeys,
   myApprovalRequestsQueryOptions,
@@ -56,6 +61,21 @@ function humanizeEntityType(entityType: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+// Approvers deciding a leave request need to see which dates are being
+// asked for without leaving this list — see approval.controller.ts's
+// enrichWithLeaveDates (the backend join that populates `leaveDates` only
+// for entityType === "LeaveApplication"; every other entity type just
+// doesn't have this field, hence the guard).
+function formatLeaveDates(request: ApprovalRequestEntry): string | null {
+  if (!request.leaveDates) return null
+  const { startDate, endDate, dayPortion, totalDays } = request.leaveDates
+  const start = new Date(startDate).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+  const end = new Date(endDate).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+  const range = startDate === endDate ? start : `${start} – ${end}`
+  const portion = dayPortion === "half" ? "half day" : `${totalDays} day${totalDays === 1 ? "" : "s"}`
+  return `${range} (${portion})`
+}
+
 const STATUS_FILTER_OPTIONS: {
   value: ApprovalStatus | "all"
   label: string
@@ -77,7 +97,17 @@ const STATUS_FILTER_OPTIONS: {
  * real caller.
  */
 export function ApprovalsInbox() {
-  const [tab, setTab] = React.useState<"pending" | "mine">("pending")
+  // `?tab=mine` lets a notification link straight into "My requests" (an
+  // approval decision notification is naturally about something the
+  // recipient submitted, not something waiting on them) — see
+  // approval.service.ts's REQUESTER_INBOX_LINK. Only read once on mount,
+  // same as every other "deep-linkable local tab" in this app; it's an entry
+  // point, not a synced-forever URL param, so clicking around afterward
+  // doesn't need to keep rewriting the address bar.
+  const searchParams = useSearchParams()
+  const [tab, setTab] = React.useState<"pending" | "mine">(
+    searchParams.get("tab") === "mine" ? "mine" : "pending"
+  )
   const [decidingRequest, setDecidingRequest] =
     React.useState<ApprovalRequestEntry | null>(null)
 
@@ -154,6 +184,9 @@ function PendingApprovalsPanel({
                 </span>
                 <ApprovalStatusBadge status={request.status} />
               </div>
+              {formatLeaveDates(request) && (
+                <span className="text-sm font-medium">{formatLeaveDates(request)}</span>
+              )}
               <p className="text-sm text-muted-foreground">{request.reason}</p>
               <span className="text-xs text-muted-foreground">
                 Requested {new Date(request.createdAt).toLocaleString()}
@@ -280,6 +313,9 @@ function MyApprovalRequestsPanel() {
                   </span>
                   <ApprovalStatusBadge status={request.status} />
                 </div>
+                {formatLeaveDates(request) && (
+                  <span className="text-sm font-medium">{formatLeaveDates(request)}</span>
+                )}
                 <p className="text-sm text-muted-foreground">
                   {request.reason}
                 </p>
@@ -343,30 +379,39 @@ function DecideApprovalDialog({
   const [note, setNote] = React.useState("")
 
   const decideMutation = useMutation<
-    ApprovalActionResult | RegularizationActionResult,
+    ApprovalActionResult | RegularizationActionResult | LeaveApplicationActionResult,
     Error,
     "approved" | "rejected"
   >({
-    // AttendanceRegularization requests must be decided through their own
-    // dedicated endpoint, not the generic approval decide — the generic one
-    // only flips the ApprovalRequest ledger row's status, while
-    // attendance-regularization.service.ts's decideRegularizationRequest
-    // additionally applies the decision to the underlying Attendance row
-    // (and to the regularization doc's own status field). Deciding through
-    // the generic path here would leave the ApprovalRequest showing
-    // "approved" while the actual attendance record silently never updates.
-    // `request.entityId` (not `request.id`) is the regularization document's
-    // id, which is what that dedicated endpoint expects.
-    mutationFn: (decision: "approved" | "rejected") =>
-      request.entityType === "AttendanceRegularization"
-        ? decideRegularizationRequestAction(request.entityId, {
-            decision,
-            note: note.trim() || undefined,
-          })
-        : decideApprovalRequestAction(request.id, {
-            decision,
-            note: note.trim() || undefined,
-          }),
+    // AttendanceRegularization and LeaveApplication requests must be decided
+    // through their own dedicated endpoints, not the generic approval decide
+    // — the generic one only flips the ApprovalRequest ledger row's status,
+    // while attendance-regularization.service.ts's decideRegularizationRequest
+    // and leave-application.service.ts's decideLeaveApplication additionally
+    // apply the decision to the underlying Attendance row / post the leave
+    // ledger debit (and update their own doc's status field). Deciding
+    // through the generic path here would leave the ApprovalRequest showing
+    // "approved" while the actual attendance/leave record silently never
+    // updates. `request.entityId` (not `request.id`) is that producer's own
+    // document id, which is what its dedicated endpoint expects.
+    mutationFn: (decision: "approved" | "rejected") => {
+      if (request.entityType === "AttendanceRegularization") {
+        return decideRegularizationRequestAction(request.entityId, {
+          decision,
+          note: note.trim() || undefined,
+        })
+      }
+      if (request.entityType === "LeaveApplication") {
+        return decideLeaveApplicationAction(request.entityId, {
+          decision,
+          note: note.trim() || undefined,
+        })
+      }
+      return decideApprovalRequestAction(request.id, {
+        decision,
+        note: note.trim() || undefined,
+      })
+    },
   })
 
   const handleDecide = async (decision: "approved" | "rejected") => {
@@ -387,6 +432,9 @@ function DecideApprovalDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{humanizeEntityType(request.entityType)}</DialogTitle>
+          {formatLeaveDates(request) && (
+            <p className="text-sm font-medium">{formatLeaveDates(request)}</p>
+          )}
           <DialogDescription>{request.reason}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 px-6 pb-6">

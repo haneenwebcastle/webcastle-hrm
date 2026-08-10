@@ -256,7 +256,13 @@ export async function addExistingEmployeeAction(
 
 /** Invite flow B — create a brand-new Employee and its first membership at `companyId` in one call. */
 export async function createEmployeeWithMembershipAction(
-  data: { email: string; password: string; name: string; roleId?: string | null },
+  data: {
+    email: string
+    password: string
+    name: string
+    roleId?: string | null
+    departmentId?: string | null
+  },
   companyId?: string
 ): Promise<MembershipActionResult> {
   const token = await getSessionToken()

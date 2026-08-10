@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { Role } from "@/lib/api"
@@ -11,6 +11,7 @@ import {
   updateEmployeeAction,
 } from "@/app/dashboard/employees/actions"
 import { membershipKeys } from "@/lib/queries/company-memberships"
+import { departmentOptionsQueryOptions } from "@/lib/queries/departments"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -71,15 +72,26 @@ export function EmployeeFormSheet({
   const [password, setPassword] = React.useState("")
   const [name, setName] = React.useState(employee?.name ?? "")
   const [roleId, setRoleId] = React.useState<string | null>(null)
+  const [departmentId, setDepartmentId] = React.useState<string | null>(null)
   const [fieldError, setFieldError] = React.useState<string | null>(null)
+
+  // Already prefetched/hydrated by app/dashboard/employees/page.tsx (see
+  // that file's departmentOptionsQueryOptions call) — this just reads the
+  // same cached list rather than firing a second request.
+  const { data: departmentOptions = [] } = useQuery(departmentOptionsQueryOptions(companyId))
 
   const addExistingMutation = useMutation({
     mutationFn: (data: { email: string; roleId?: string | null }) =>
       addExistingEmployeeAction(data, companyId),
   })
   const createWithMembershipMutation = useMutation({
-    mutationFn: (data: { email: string; password: string; name: string; roleId?: string | null }) =>
-      createEmployeeWithMembershipAction(data, companyId),
+    mutationFn: (data: {
+      email: string
+      password: string
+      name: string
+      roleId?: string | null
+      departmentId?: string | null
+    }) => createEmployeeWithMembershipAction(data, companyId),
   })
   const updateMutation = useMutation({
     mutationFn: (data: { name: string }) => updateEmployeeAction(employee?.id ?? "", data),
@@ -133,6 +145,7 @@ export function EmployeeFormSheet({
         password,
         name: name.trim(),
         roleId,
+        departmentId,
       })
       if ("error" in result) {
         toast.error(result.error)
@@ -252,6 +265,36 @@ export function EmployeeFormSheet({
                   </SelectContent>
                 </Select>
               </div>
+              {inviteFlow === "new" && (
+                <div className="flex flex-col gap-3">
+                  <Label htmlFor="employee-department">Department (optional)</Label>
+                  <Select
+                    value={departmentId ?? "none"}
+                    onValueChange={(value) => setDepartmentId(value === "none" ? null : value)}
+                    items={[
+                      { label: "No department yet", value: "none" },
+                      ...departmentOptions.map((d) => ({ label: d.path, value: d.id })),
+                    ]}
+                  >
+                    <SelectTrigger id="employee-department" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No department yet</SelectItem>
+                      {departmentOptions.map((d) => (
+                        <SelectItem key={d.id} value={d.id}>
+                          {d.path}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Job position, job role, and reporting manager can be set afterwards from the
+                    employee&apos;s &quot;Edit organization&quot; menu once their department is
+                    picked.
+                  </p>
+                </div>
+              )}
             </>
           )}
           {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}

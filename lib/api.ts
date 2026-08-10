@@ -148,6 +148,8 @@ export async function deleteCompany(token: string, id: string): Promise<null> {
 
 // --- Roles ---
 
+export type RoleDataScope = "self" | "team" | "department" | "department_tree" | "company";
+
 export interface Role {
   id: string;
   name: string;
@@ -161,6 +163,12 @@ export interface Role {
   // nobody explicitly picks one — see apis/src/modules/role/role.mongoose.ts's
   // doc comment. At most one true per company.
   isDefaultForNewMemberships: boolean;
+  // How far this role's holder can see into other employees' data on
+  // list/report endpoints that apply data-scope filtering — see
+  // apis/src/core/data-scope.ts's resolveDataScopeMembershipIds. Defaults to
+  // "company" (no restriction) for any role created before this field
+  // existed — see migrations/0013-backfill-role-data-scope.ts.
+  dataScope: RoleDataScope;
   createdAt: string;
   updatedAt: string;
 }
@@ -207,7 +215,13 @@ export async function getRole(token: string, id: string): Promise<Role> {
 
 export async function createRole(
   token: string,
-  data: { name: string; description?: string; permissionKeys: string[]; isDefaultForNewMemberships?: boolean },
+  data: {
+    name: string;
+    description?: string;
+    permissionKeys: string[];
+    isDefaultForNewMemberships?: boolean;
+    dataScope?: RoleDataScope;
+  },
   companyId?: string
 ): Promise<Role> {
   return apiFetch<Role>("/roles", {
@@ -226,7 +240,13 @@ export async function createRole(
 export async function updateRole(
   token: string,
   id: string,
-  data: { name?: string; description?: string; permissionKeys?: string[]; isDefaultForNewMemberships?: boolean }
+  data: {
+    name?: string;
+    description?: string;
+    permissionKeys?: string[];
+    isDefaultForNewMemberships?: boolean;
+    dataScope?: RoleDataScope;
+  }
 ): Promise<Role> {
   return apiFetch<Role>(`/roles/${id}`, {
     method: "PATCH",
@@ -265,6 +285,18 @@ export interface Department {
   parentId: string | null;
   ancestorIds: string[];
   depth: number;
+  // Employee id (not a CompanyMembership id) of whoever resolves the
+  // "department_head" approval step for this department — see
+  // apis/src/modules/department/department.mongoose.ts's field comment.
+  // Null means this department has no head of its own; the nearest ancestor
+  // with one is used instead (resolveNearestDepartmentHead).
+  headEmployeeId: string | null;
+  // Which HolidayCalendar's dates apply to this department's employees —
+  // falls back to the company's isDefault calendar when null (see
+  // holiday.service.ts's resolveEffectiveHolidayCalendarId). Deliberately
+  // NOT inherited from a parent department the way headEmployeeId's fallback
+  // is — a calendar describes a region/location, not delegated authority.
+  holidayCalendarId: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -327,7 +359,14 @@ export async function getDepartmentOptions(
 
 export async function createDepartment(
   token: string,
-  data: { name: string; code?: string; description?: string; parentId?: string | null },
+  data: {
+    name: string;
+    code?: string;
+    description?: string;
+    parentId?: string | null;
+    headEmployeeId?: string | null;
+    holidayCalendarId?: string | null;
+  },
   companyId?: string
 ): Promise<Department> {
   return apiFetch<Department>("/departments", {
@@ -340,7 +379,15 @@ export async function createDepartment(
 export async function updateDepartment(
   token: string,
   id: string,
-  data: { name?: string; code?: string; description?: string; parentId?: string | null; isActive?: boolean }
+  data: {
+    name?: string;
+    code?: string;
+    description?: string;
+    parentId?: string | null;
+    headEmployeeId?: string | null;
+    holidayCalendarId?: string | null;
+    isActive?: boolean;
+  }
 ): Promise<Department> {
   return apiFetch<Department>(`/departments/${id}`, {
     method: "PATCH",
@@ -563,6 +610,7 @@ export const PERMISSION_ACTIONS = [
   "assign",
   "manage",
   "restore",
+  "adjust",
 ] as const;
 
 export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
@@ -994,7 +1042,13 @@ export async function addExistingEmployeeToCompany(
 /** Invite flow B — create a brand-new Employee and its first membership at `companyId` in one call. */
 export async function createEmployeeWithMembership(
   token: string,
-  data: { email: string; password: string; name: string; roleId?: string | null },
+  data: {
+    email: string;
+    password: string;
+    name: string;
+    roleId?: string | null;
+    departmentId?: string | null;
+  },
   companyId?: string
 ): Promise<CompanyMembershipWithEmployee> {
   const qs = companyId ? `?companyId=${companyId}` : "";
@@ -2583,6 +2637,16 @@ export interface ApprovalRequestEntry {
   decidedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  // Present only when entityType === "LeaveApplication" — a lightweight,
+  // read-only preview so the approver can see which dates are being
+  // requested without leaving the Approvals list. See
+  // approval.controller.ts's enrichWithLeaveDates.
+  leaveDates?: {
+    startDate: string;
+    endDate: string;
+    dayPortion: "full" | "half";
+    totalDays: number;
+  } | null;
 }
 
 export interface PaginatedApprovalRequests {
@@ -2948,6 +3012,482 @@ export async function decideRegularizationRequest(
   return apiFetch<AttendanceRegularization>(`/attendance-regularizations/${id}/decide`, {
     method: "PATCH",
     body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Leave Types (Phase 6 — Leave Management) ---
+
+export type LeaveAccrualFrequency = "none" | "monthly" | "yearly";
+export type LeaveUnitGranularity = "full_day" | "half_day" | "hourly";
+export type LeaveGenderEligibility = "all" | "male" | "female";
+
+export interface LeaveType {
+  id: string;
+  companyId: string;
+  name: string;
+  code?: string;
+  description?: string;
+  isPaid: boolean;
+  accrualFrequency: LeaveAccrualFrequency;
+  accrualAmountPerPeriod: number;
+  annualEntitlement: number;
+  carryForwardCap: number;
+  allowEncashment: boolean;
+  maxEncashmentDays: number | null;
+  genderEligibility: LeaveGenderEligibility;
+  minTenureMonths: number;
+  unitGranularity: LeaveUnitGranularity;
+  requiresApproval: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedLeaveTypes {
+  items: LeaveType[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface LeaveTypeFormData {
+  name: string;
+  code?: string;
+  description?: string;
+  isPaid?: boolean;
+  accrualFrequency?: LeaveAccrualFrequency;
+  accrualAmountPerPeriod?: number;
+  annualEntitlement?: number;
+  carryForwardCap?: number;
+  allowEncashment?: boolean;
+  maxEncashmentDays?: number | null;
+  genderEligibility?: LeaveGenderEligibility;
+  minTenureMonths?: number;
+  unitGranularity?: LeaveUnitGranularity;
+  requiresApproval?: boolean;
+}
+
+export async function listLeaveTypes(
+  token: string,
+  params: { search?: string; isActive?: boolean; companyId?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedLeaveTypes> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.isActive !== undefined) query.set("isActive", String(params.isActive));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedLeaveTypes>(`/leave-types${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getLeaveTypeOptions(
+  token: string,
+  companyId?: string
+): Promise<{ id: string; name: string; code?: string }[]> {
+  return apiFetch<{ id: string; name: string; code?: string }[]>("/leave-types/options", {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function createLeaveType(
+  token: string,
+  data: LeaveTypeFormData,
+  companyId?: string
+): Promise<LeaveType> {
+  return apiFetch<LeaveType>("/leave-types", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function updateLeaveType(
+  token: string,
+  id: string,
+  data: Partial<LeaveTypeFormData> & { isActive?: boolean }
+): Promise<LeaveType> {
+  return apiFetch<LeaveType>(`/leave-types/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function deleteLeaveType(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/leave-types/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Holiday Calendars (Phase 6 — Leave Management) ---
+
+export interface HolidayCalendar {
+  id: string;
+  companyId: string;
+  name: string;
+  description?: string;
+  isDefault: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedHolidayCalendars {
+  items: HolidayCalendar[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listHolidayCalendars(
+  token: string,
+  params: { search?: string; isActive?: boolean; companyId?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedHolidayCalendars> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.isActive !== undefined) query.set("isActive", String(params.isActive));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedHolidayCalendars>(`/holiday-calendars${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getHolidayCalendarOptions(
+  token: string,
+  companyId?: string
+): Promise<{ id: string; name: string; isDefault: boolean }[]> {
+  return apiFetch<{ id: string; name: string; isDefault: boolean }[]>("/holiday-calendars/options", {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function getHolidayCalendar(token: string, id: string): Promise<HolidayCalendar> {
+  return apiFetch<HolidayCalendar>(`/holiday-calendars/${id}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function createHolidayCalendar(
+  token: string,
+  data: { name: string; description?: string; isDefault?: boolean },
+  companyId?: string
+): Promise<HolidayCalendar> {
+  return apiFetch<HolidayCalendar>("/holiday-calendars", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function updateHolidayCalendar(
+  token: string,
+  id: string,
+  data: { name?: string; description?: string | null; isDefault?: boolean; isActive?: boolean }
+): Promise<HolidayCalendar> {
+  return apiFetch<HolidayCalendar>(`/holiday-calendars/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function deleteHolidayCalendar(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/holiday-calendars/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Holidays (Phase 6 — Leave Management) ---
+
+export interface Holiday {
+  id: string;
+  companyId: string;
+  holidayCalendarId: string;
+  name: string;
+  date: string;
+  isOptional: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedHolidays {
+  items: Holiday[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listHolidays(
+  token: string,
+  params: {
+    holidayCalendarId?: string;
+    fromDate?: string;
+    toDate?: string;
+    companyId?: string;
+    page?: number;
+    limit?: number;
+  } = {}
+): Promise<PaginatedHolidays> {
+  const query = new URLSearchParams();
+  if (params.holidayCalendarId) query.set("holidayCalendarId", params.holidayCalendarId);
+  if (params.fromDate) query.set("fromDate", params.fromDate);
+  if (params.toDate) query.set("toDate", params.toDate);
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedHolidays>(`/holidays${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function createHoliday(
+  token: string,
+  data: { holidayCalendarId: string; name: string; date: string; isOptional?: boolean },
+  companyId?: string
+): Promise<Holiday> {
+  return apiFetch<Holiday>("/holidays", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function updateHoliday(
+  token: string,
+  id: string,
+  data: { name?: string; date?: string; isOptional?: boolean; isActive?: boolean }
+): Promise<Holiday> {
+  return apiFetch<Holiday>(`/holidays/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function deleteHoliday(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/holidays/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Leave Ledger: balances + transactions (Phase 6 — Leave Management) ---
+
+export type LeaveTransactionType =
+  | "opening_balance"
+  | "accrual"
+  | "carry_forward"
+  | "adjustment"
+  | "leave_taken"
+  | "leave_cancelled"
+  | "encashment";
+
+export interface LeaveBalance {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  leaveTypeId: string;
+  leaveYear: number;
+  balance: number;
+  lastRecomputedAt: string;
+}
+
+export interface LeaveTransaction {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  leaveTypeId: string;
+  transactionType: LeaveTransactionType;
+  amount: number;
+  leaveYear: number;
+  referenceType: string | null;
+  referenceId: string | null;
+  note: string | null;
+  createdByEmployeeId: string;
+  createdAt: string;
+}
+
+export interface PaginatedLeaveTransactions {
+  items: LeaveTransaction[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+// No membershipId => "my own balances" (self-service, no permission needed —
+// see leave-ledger.routes.ts's comment). Passing membershipId asks for
+// someone else's, gated server-side on "leave.view".
+export async function getLeaveBalances(
+  token: string,
+  params: { membershipId?: string; leaveYear?: number; companyId?: string } = {}
+): Promise<LeaveBalance[]> {
+  const query = new URLSearchParams();
+  if (params.membershipId) query.set("membershipId", params.membershipId);
+  if (params.leaveYear) query.set("leaveYear", String(params.leaveYear));
+  const qs = query.toString();
+  return apiFetch<LeaveBalance[]>(`/leave-balances${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function listLeaveTransactions(
+  token: string,
+  params: {
+    membershipId?: string;
+    leaveTypeId?: string;
+    leaveYear?: number;
+    companyId?: string;
+    page?: number;
+    limit?: number;
+  } = {}
+): Promise<PaginatedLeaveTransactions> {
+  const query = new URLSearchParams();
+  if (params.membershipId) query.set("membershipId", params.membershipId);
+  if (params.leaveTypeId) query.set("leaveTypeId", params.leaveTypeId);
+  if (params.leaveYear) query.set("leaveYear", String(params.leaveYear));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedLeaveTransactions>(`/leave-transactions${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export type LeaveAdjustmentTransactionType = "opening_balance" | "adjustment" | "accrual" | "carry_forward";
+
+export interface LeaveAdjustmentResult {
+  transaction: LeaveTransaction;
+  balance: LeaveBalance;
+}
+
+// Backend returns { transaction, balance } (see leave-ledger.service.ts's
+// postManualAdjustment) — not a bare LeaveTransaction — because posting an
+// adjustment always recomputes and returns the resulting balance too, which
+// is what the calling UI actually wants to show without a second round-trip.
+export async function postLeaveAdjustment(
+  token: string,
+  data: {
+    membershipId: string;
+    leaveTypeId: string;
+    transactionType: LeaveAdjustmentTransactionType;
+    amount: number;
+    leaveYear?: number;
+    note?: string;
+  },
+  companyId?: string
+): Promise<LeaveAdjustmentResult> {
+  return apiFetch<LeaveAdjustmentResult>("/leave-transactions/adjust", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+// --- Leave Applications (Phase 6 — Leave Management) ---
+
+export type LeaveApplicationStatus = "pending" | "approved" | "rejected" | "cancelled";
+export type LeaveDayPortion = "full" | "half";
+
+export interface LeaveApplication {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  leaveTypeId: string;
+  startDate: string;
+  endDate: string;
+  dayPortion: LeaveDayPortion;
+  totalDays: number;
+  reason: string;
+  status: LeaveApplicationStatus;
+  leaveYear: number;
+  approvalRequestId: string | null;
+  decidedAt: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedLeaveApplications {
+  items: LeaveApplication[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+// Omitting both approverEmployeeId/steps submits against the default
+// single-step "reporting_manager" chain — see
+// leave-application.service.ts's submitLeaveApplication.
+export async function submitLeaveApplication(
+  token: string,
+  data: {
+    leaveTypeId: string;
+    startDate: string;
+    endDate: string;
+    dayPortion?: LeaveDayPortion;
+    reason: string;
+    approverEmployeeId?: string;
+  },
+  companyId?: string
+): Promise<LeaveApplication> {
+  return apiFetch<LeaveApplication>("/leave-applications", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function listLeaveApplications(
+  token: string,
+  params: {
+    membershipId?: string;
+    leaveTypeId?: string;
+    status?: LeaveApplicationStatus;
+    companyId?: string;
+    page?: number;
+    limit?: number;
+  } = {}
+): Promise<PaginatedLeaveApplications> {
+  const query = new URLSearchParams();
+  if (params.membershipId) query.set("membershipId", params.membershipId);
+  if (params.leaveTypeId) query.set("leaveTypeId", params.leaveTypeId);
+  if (params.status) query.set("status", params.status);
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedLeaveApplications>(`/leave-applications${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getLeaveApplication(token: string, id: string): Promise<LeaveApplication> {
+  return apiFetch<LeaveApplication>(`/leave-applications/${id}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function decideLeaveApplication(
+  token: string,
+  id: string,
+  data: { decision: "approved" | "rejected"; note?: string }
+): Promise<LeaveApplication> {
+  return apiFetch<LeaveApplication>(`/leave-applications/${id}/decide`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function cancelLeaveApplication(token: string, id: string): Promise<LeaveApplication> {
+  return apiFetch<LeaveApplication>(`/leave-applications/${id}/cancel`, {
+    method: "PATCH",
     headers: { Authorization: `Bearer ${token}` },
   });
 }

@@ -11,6 +11,7 @@ import {
   updateRole,
   type PaginatedRoles,
   type PaginatedCompanyMemberships,
+  type RoleDataScope,
 } from "@/lib/api"
 import { getSessionToken } from "@/lib/session"
 
@@ -65,6 +66,7 @@ export async function createRoleAction(
     description?: string
     permissionKeys: string[]
     isDefaultForNewMemberships?: boolean
+    dataScope?: RoleDataScope
   },
   companyId?: string
 ): Promise<RoleActionResult> {
@@ -90,6 +92,7 @@ export async function updateRoleAction(
     description?: string
     permissionKeys?: string[]
     isDefaultForNewMemberships?: boolean
+    dataScope?: RoleDataScope
   }
 ): Promise<RoleActionResult> {
   const token = await getSessionToken()

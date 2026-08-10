@@ -4,7 +4,7 @@ import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { Role } from "@/lib/api"
+import type { Role, RoleDataScope } from "@/lib/api"
 import { createRoleAction, updateRoleAction } from "@/app/dashboard/roles/actions"
 import { roleKeys } from "@/lib/queries/roles"
 import { permissionsGroupedQueryOptions } from "@/lib/queries/permissions"
@@ -13,6 +13,13 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RolePermissionPicker } from "@/components/role-permission-picker"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   Dialog,
   DialogClose,
@@ -23,6 +30,18 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
+
+const DATA_SCOPE_OPTIONS: { label: string; description: string; value: RoleDataScope }[] = [
+  { label: "Self only", description: "Only their own records", value: "self" },
+  { label: "Team", description: "Themself + everyone reporting to them, any depth", value: "team" },
+  { label: "Department", description: "Everyone in their own department", value: "department" },
+  {
+    label: "Department + sub-departments",
+    description: "Their department and every department nested under it",
+    value: "department_tree",
+  },
+  { label: "Whole company", description: "No restriction (the default)", value: "company" },
+]
 
 interface RoleFormSheetProps {
   mode: "create" | "edit"
@@ -42,6 +61,7 @@ export function RoleFormSheet({ mode, role, companyId, onOpenChange }: RoleFormS
   const [isDefaultForNewMemberships, setIsDefaultForNewMemberships] = React.useState(
     role?.isDefaultForNewMemberships ?? false
   )
+  const [dataScope, setDataScope] = React.useState<RoleDataScope>(role?.dataScope ?? "company")
   const [fieldError, setFieldError] = React.useState<string | null>(null)
 
   // Owns its own query for the permission catalog rather than receiving it
@@ -57,6 +77,7 @@ export function RoleFormSheet({ mode, role, companyId, onOpenChange }: RoleFormS
       description?: string
       permissionKeys: string[]
       isDefaultForNewMemberships?: boolean
+      dataScope?: RoleDataScope
     }) => createRoleAction(data, companyId),
   })
   const updateMutation = useMutation({
@@ -65,6 +86,7 @@ export function RoleFormSheet({ mode, role, companyId, onOpenChange }: RoleFormS
       description?: string
       permissionKeys: string[]
       isDefaultForNewMemberships?: boolean
+      dataScope?: RoleDataScope
     }) => updateRoleAction(role?.id ?? "", data),
   })
   const isSubmitting = createMutation.isPending || updateMutation.isPending
@@ -90,6 +112,7 @@ export function RoleFormSheet({ mode, role, companyId, onOpenChange }: RoleFormS
       description: description.trim() || undefined,
       permissionKeys: Array.from(selected),
       isDefaultForNewMemberships,
+      dataScope,
     }
     const result =
       mode === "create"
@@ -139,6 +162,30 @@ export function RoleFormSheet({ mode, role, companyId, onOpenChange }: RoleFormS
               onChange={(e) => setDescription(e.target.value)}
               disabled={isLocked}
             />
+          </div>
+          <div className="flex flex-col gap-3">
+            <Label>Data scope</Label>
+            <Select
+              value={dataScope}
+              onValueChange={(value) => setDataScope(value as RoleDataScope)}
+              items={DATA_SCOPE_OPTIONS}
+              disabled={isLocked}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DATA_SCOPE_OPTIONS.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {DATA_SCOPE_OPTIONS.find((o) => o.value === dataScope)?.description} — how far this
+              role&apos;s holder can see into other employees&apos; records on scoped list/report endpoints.
+            </p>
           </div>
           <div className="flex flex-col gap-3">
             <Label>Permissions</Label>

@@ -23,6 +23,8 @@ import {
   AwardIcon,
   Building2Icon,
   BriefcaseIcon,
+  CalendarDaysIcon,
+  CalendarRangeIcon,
   CheckCheckIcon,
   ClipboardListIcon,
   ClockIcon,
@@ -36,7 +38,9 @@ import {
   MailIcon,
   MailPlusIcon,
   NetworkIcon,
+  PlaneIcon,
   RepeatIcon,
+  ScaleIcon,
   SendIcon,
   SettingsIcon,
   ShieldIcon,
@@ -118,6 +122,35 @@ const ADMIN_NAV_ITEMS = [
     label: "Attendance",
     icon: ClockIcon,
     permission: "attendance.view",
+  },
+  // Self-service — every employee applies for their own leave (see
+  // dashboard/leave-applications/page.tsx's header comment). Gated on
+  // leave.view rather than a catalog permission since that's the key the
+  // default Employee role template already grants (see
+  // default-role-templates.ts's EMPLOYEE_KEYS).
+  {
+    href: "/dashboard/leave-applications",
+    label: "My Leave",
+    icon: PlaneIcon,
+    permission: "leave.view",
+  },
+  {
+    href: "/dashboard/leave-types",
+    label: "Leave Types",
+    icon: CalendarRangeIcon,
+    permission: "leave_types.view",
+  },
+  {
+    href: "/dashboard/holiday-calendars",
+    label: "Holiday Calendars",
+    icon: CalendarDaysIcon,
+    permission: "holiday_calendars.view",
+  },
+  {
+    href: "/dashboard/leave-ledger",
+    label: "Leave Balances",
+    icon: ScaleIcon,
+    permission: "leave.adjust",
   },
   { href: "/dashboard/org-chart", label: "Org Chart", icon: GitBranchIcon, permission: "employees.view" },
   { href: "/dashboard/roles", label: "Roles", icon: ShieldIcon, permission: "roles.view" },
