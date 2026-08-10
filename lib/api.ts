@@ -3037,6 +3037,7 @@ export interface LeaveType {
   maxEncashmentDays: number | null;
   genderEligibility: LeaveGenderEligibility;
   minTenureMonths: number;
+  noticePeriodDays: number;
   unitGranularity: LeaveUnitGranularity;
   requiresApproval: boolean;
   isActive: boolean;
@@ -3064,6 +3065,7 @@ export interface LeaveTypeFormData {
   maxEncashmentDays?: number | null;
   genderEligibility?: LeaveGenderEligibility;
   minTenureMonths?: number;
+  noticePeriodDays?: number;
   unitGranularity?: LeaveUnitGranularity;
   requiresApproval?: boolean;
 }
@@ -3118,6 +3120,81 @@ export async function updateLeaveType(
 
 export async function deleteLeaveType(token: string, id: string): Promise<null> {
   return apiFetch<null>(`/leave-types/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Blackout Periods (Phase 6 — Leave Restrictions) ---
+
+export interface BlackoutPeriod {
+  id: string;
+  companyId: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  departmentId: string | null;
+  leaveTypeId: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedBlackoutPeriods {
+  items: BlackoutPeriod[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface BlackoutPeriodFormData {
+  name: string;
+  startDate: string;
+  endDate: string;
+  departmentId?: string | null;
+  leaveTypeId?: string | null;
+}
+
+export async function listBlackoutPeriods(
+  token: string,
+  params: { isActive?: boolean; companyId?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedBlackoutPeriods> {
+  const query = new URLSearchParams();
+  if (params.isActive !== undefined) query.set("isActive", String(params.isActive));
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedBlackoutPeriods>(`/blackout-periods${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function createBlackoutPeriod(
+  token: string,
+  data: BlackoutPeriodFormData,
+  companyId?: string
+): Promise<BlackoutPeriod> {
+  return apiFetch<BlackoutPeriod>("/blackout-periods", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function updateBlackoutPeriod(
+  token: string,
+  id: string,
+  data: Partial<BlackoutPeriodFormData> & { isActive?: boolean }
+): Promise<BlackoutPeriod> {
+  return apiFetch<BlackoutPeriod>(`/blackout-periods/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function deleteBlackoutPeriod(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/blackout-periods/${id}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -3311,7 +3388,7 @@ export interface LeaveTransaction {
   referenceType: string | null;
   referenceId: string | null;
   note: string | null;
-  createdByEmployeeId: string;
+  createdByEmployeeId: string | null;
   createdAt: string;
 }
 

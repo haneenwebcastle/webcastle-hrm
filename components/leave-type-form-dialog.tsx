@@ -84,6 +84,7 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
     leaveType?.genderEligibility ?? "all"
   )
   const [minTenureMonths, setMinTenureMonths] = React.useState(String(leaveType?.minTenureMonths ?? 0))
+  const [noticePeriodDays, setNoticePeriodDays] = React.useState(String(leaveType?.noticePeriodDays ?? 0))
   const [unitGranularity, setUnitGranularity] = React.useState<LeaveUnitGranularity>(
     leaveType?.unitGranularity ?? "half_day"
   )
@@ -121,6 +122,7 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
       maxEncashmentDays: allowEncashment && maxEncashmentDays ? Number(maxEncashmentDays) : null,
       genderEligibility,
       minTenureMonths: Number(minTenureMonths) || 0,
+      noticePeriodDays: Number(noticePeriodDays) || 0,
       unitGranularity,
       requiresApproval,
     }
@@ -210,7 +212,7 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex flex-col gap-3">
               <Label htmlFor="leave-type-annual-entitlement">Annual entitlement (days)</Label>
               <Input
@@ -241,6 +243,16 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
                 min={0}
                 value={minTenureMonths}
                 onChange={(e) => setMinTenureMonths(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-3">
+              <Label htmlFor="leave-type-notice-period">Notice period (days)</Label>
+              <Input
+                id="leave-type-notice-period"
+                type="number"
+                min={0}
+                value={noticePeriodDays}
+                onChange={(e) => setNoticePeriodDays(e.target.value)}
               />
             </div>
           </div>
