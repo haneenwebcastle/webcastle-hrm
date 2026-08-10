@@ -126,6 +126,7 @@ export function LeaveTypesTable({
                 {row.original.code}
               </Badge>
             )}
+            {row.original.isCompOff && <Badge variant="secondary">Comp-Off</Badge>}
             {!row.original.isActive && (
               <Badge variant="outline" className="text-muted-foreground">
                 Inactive

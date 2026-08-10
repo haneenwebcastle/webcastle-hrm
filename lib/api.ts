@@ -3040,6 +3040,10 @@ export interface LeaveType {
   noticePeriodDays: number;
   unitGranularity: LeaveUnitGranularity;
   requiresApproval: boolean;
+  // Marks this as the company's compensatory-leave ("comp-off") type — see
+  // apis's leave-type.mongoose.ts's identical field comment. At most one per
+  // company.
+  isCompOff: boolean;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -3068,6 +3072,7 @@ export interface LeaveTypeFormData {
   noticePeriodDays?: number;
   unitGranularity?: LeaveUnitGranularity;
   requiresApproval?: boolean;
+  isCompOff?: boolean;
 }
 
 export async function listLeaveTypes(
@@ -3566,5 +3571,84 @@ export async function cancelLeaveApplication(token: string, id: string): Promise
   return apiFetch<LeaveApplication>(`/leave-applications/${id}/cancel`, {
     method: "PATCH",
     headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Team/Department Leave Calendar (Phase 6 task #227) ---
+
+export interface TeamLeaveCalendarEntry {
+  membershipId: string;
+  employeeName: string;
+  leaveTypeId: string;
+  leaveTypeName: string;
+  startDate: string;
+  endDate: string;
+  dayPortion: LeaveDayPortion;
+  totalDays: number;
+}
+
+// Omitting departmentId asks for the caller's own department (self-service,
+// no permission needed — see apis's leave-application.service.ts's
+// getTeamLeaveCalendar); a different one requires "leave.view" server-side.
+export async function getTeamLeaveCalendar(
+  token: string,
+  params: { departmentId?: string; month?: number; year?: number; companyId?: string } = {}
+): Promise<TeamLeaveCalendarEntry[]> {
+  const query = new URLSearchParams();
+  if (params.departmentId) query.set("departmentId", params.departmentId);
+  if (params.month) query.set("month", String(params.month));
+  if (params.year) query.set("year", String(params.year));
+  const qs = query.toString();
+  return apiFetch<TeamLeaveCalendarEntry[]>(`/leave-applications/team-calendar${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+// --- Leave Reports (Phase 6 task #229 — FR-3.7) ---
+
+export interface LeaveBalanceSummaryRow {
+  membershipId: string;
+  employeeName: string;
+  leaveTypeId: string;
+  leaveTypeName: string;
+  leaveYear: number;
+  balance: number;
+}
+
+export async function getLeaveBalanceSummaryReport(
+  token: string,
+  params: { departmentId?: string; leaveYear?: number; companyId?: string } = {}
+): Promise<LeaveBalanceSummaryRow[]> {
+  const query = new URLSearchParams();
+  if (params.departmentId) query.set("departmentId", params.departmentId);
+  if (params.leaveYear) query.set("leaveYear", String(params.leaveYear));
+  const qs = query.toString();
+  return apiFetch<LeaveBalanceSummaryRow[]>(`/leave-reports/balance-summary${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export interface LeaveUsageSummaryRow {
+  leaveTypeId: string;
+  leaveTypeName: string;
+  appliedCount: number;
+  approvedCount: number;
+  rejectedCount: number;
+  cancelledCount: number;
+  pendingCount: number;
+  approvedDays: number;
+}
+
+export async function getLeaveUsageSummaryReport(
+  token: string,
+  params: { departmentId?: string; fromDate?: string; toDate?: string; companyId?: string } = {}
+): Promise<LeaveUsageSummaryRow[]> {
+  const query = new URLSearchParams();
+  if (params.departmentId) query.set("departmentId", params.departmentId);
+  if (params.fromDate) query.set("fromDate", params.fromDate);
+  if (params.toDate) query.set("toDate", params.toDate);
+  const qs = query.toString();
+  return apiFetch<LeaveUsageSummaryRow[]>(`/leave-reports/usage-summary${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
   });
 }

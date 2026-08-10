@@ -27,7 +27,7 @@ import { PanelLeftIcon } from "lucide-react"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
-const SIDEBAR_WIDTH = "16rem"
+const SIDEBAR_WIDTH = "19rem"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
@@ -374,7 +374,20 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        "no-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto [--radius:var(--radius-xl)] group-data-[collapsible=icon]:overflow-hidden",
+        // Found the actual cause of the chevron misalignment here, not in
+        // app-sidebar.tsx: "no-scrollbar" isn't a real Tailwind utility —
+        // there's no such class in Tailwind v4 and nothing defining it in
+        // this project's CSS, so it was a no-op. Whenever the group list
+        // overflows vertically (which it does with 7 groups), the browser
+        // was rendering a REAL scrollbar and reserving its width (~15px),
+        // shrinking SidebarContent's available width on the right. SidebarHeader
+        // never scrolls, so the switcher's chevron never lost that width —
+        // meaning every group row's right edge (and thus its chevron) was
+        // genuinely ~15px narrower than the header's, independent of any
+        // padding/margin math on the row itself. These are the actual
+        // cross-browser rules to hide the scrollbar's visual thumb while
+        // keeping scroll functionality, so overflow no longer steals width.
+        "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto [--radius:var(--radius-xl)] group-data-[collapsible=icon]:overflow-hidden",
         className
       )}
       {...props}
@@ -480,9 +493,18 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 const sidebarMenuButtonVariants = cva(
   // Active state is intentionally distinct from :hover (hover uses the
   // neutral `sidebar-accent` grey; active uses a primary-tinted background
-  // + primary text + a left accent bar) — reusing the hover color for
-  // "this is the current page" made the two states visually indistinguishable.
-  "peer/menu-button group/menu-button relative flex w-full items-center gap-2 overflow-hidden rounded-xl px-3 py-2 text-left text-sm whitespace-nowrap ring-sidebar-ring outline-hidden transition-[width,height,padding,background-color,color] duration-200 group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-3 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-active:bg-primary/10 data-active:font-medium data-active:text-primary data-active:hover:bg-primary/15 data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-[3px] data-active:before:rounded-full data-active:before:bg-primary dark:data-active:bg-primary/15 dark:data-active:hover:bg-primary/20 [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
+  // + primary text) — reusing the hover color for "this is the current
+  // page" made the two states visually indistinguishable. No left accent
+  // bar (the `before:` pseudo-element this used to carry) — removed per
+  // feedback that the thick bar read as too heavy; the tinted background +
+  // primary text color alone is enough to mark the current page.
+  // rounded-sm (was rounded-md, was rounded-xl before that) + h-7/py-1.5
+  // (was h-8/py-2, size variant below) — per feedback that even rounded-md
+  // still read as too rounded compared to GitLab's active pill ("Secure"),
+  // dropped one step further. SIDEBAR_ROW_CLASS in app-sidebar.tsx has a
+  // matching h-7 override so group trigger rows stay the same height as
+  // this.
+  "peer/menu-button group/menu-button relative flex w-full items-center gap-2 overflow-hidden rounded-sm px-3 py-1.5 text-left text-sm whitespace-nowrap ring-sidebar-ring outline-hidden transition-[width,height,padding,background-color,color] duration-200 group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-3 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-active:bg-primary/10 data-active:font-medium data-active:text-primary data-active:hover:bg-primary/15 dark:data-active:bg-primary/15 dark:data-active:hover:bg-primary/20 [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
   {
     variants: {
       variant: {
@@ -491,8 +513,8 @@ const sidebarMenuButtonVariants = cva(
           "bg-background shadow-[0_0_0_1px_hsl(var(--sidebar-border))] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_hsl(var(--sidebar-accent))]",
       },
       size: {
-        default: "h-8 text-sm",
-        sm: "h-7 text-xs",
+        default: "h-7 text-sm",
+        sm: "h-6 text-xs",
         lg: "h-12 px-3 text-sm group-data-[collapsible=icon]:p-0!",
       },
     },

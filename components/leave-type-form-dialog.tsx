@@ -89,6 +89,7 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
     leaveType?.unitGranularity ?? "half_day"
   )
   const [requiresApproval, setRequiresApproval] = React.useState(leaveType?.requiresApproval ?? true)
+  const [isCompOff, setIsCompOff] = React.useState(leaveType?.isCompOff ?? false)
   const [isActive, setIsActive] = React.useState(leaveType?.isActive ?? true)
   const [fieldError, setFieldError] = React.useState<string | null>(null)
 
@@ -125,6 +126,7 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
       noticePeriodDays: Number(noticePeriodDays) || 0,
       unitGranularity,
       requiresApproval,
+      isCompOff,
     }
     const result =
       mode === "create"
@@ -323,6 +325,17 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
               />
               <Label htmlFor="leave-type-allow-encashment" className="font-normal">
                 Allow encashment
+              </Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="leave-type-is-comp-off"
+                checked={isCompOff}
+                onCheckedChange={(c) => setIsCompOff(c === true)}
+              />
+              <Label htmlFor="leave-type-is-comp-off" className="font-normal">
+                This is the compensatory leave (comp-off) type — only one per company; setting this clears the flag
+                from any other leave type
               </Label>
             </div>
             {allowEncashment && (

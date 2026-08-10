@@ -17,6 +17,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar"
 import { ChevronsUpDownIcon, Building2Icon } from "lucide-react"
 
@@ -61,6 +62,18 @@ export function CompanySwitcher({
   // the first one instead of ever offering "All Companies" as a choice.
   allowAllCompanies?: boolean
 }) {
+  // Real JS state instead of a `group-data-[collapsible=icon]:*` CSS
+  // variant — the CSS-variant approach (justify-center/hidden/mx-auto,
+  // tried first) never actually visibly centered the avatar in rail mode
+  // despite being the same pattern that works elsewhere in this file, and
+  // there wasn't a reliable way to inspect why in this environment (no
+  // live browser devtools access here) — likely something in how
+  // DropdownMenuTrigger's `render` prop merges this button's className.
+  // Reading collapsed state directly and branching in JS sidesteps that
+  // entirely: no CSS variant to silently not apply, no merge order to get
+  // wrong.
+  const { state: sidebarState } = useSidebar()
+  const isRailCollapsed = sidebarState === "collapsed"
   const hasHydrated = useCompanyContextStore((state) => state.hasHydrated)
   const storeCompanyId = useCompanyContextStore((state) => state.selectedCompanyId)
   const setSelectedCompanyId = useCompanyContextStore((state) => state.setSelectedCompanyId)
@@ -98,7 +111,30 @@ export function CompanySwitcher({
             render={
               <SidebarMenuButton
                 size="lg"
-                className="data-open:bg-sidebar-accent data-open:text-sidebar-accent-foreground"
+                // px-1/pr-1 — SidebarHeader's own wrapper padding is now
+                // p-1 (4px, was p-2/8px, see app-sidebar.tsx's usage) and
+                // this button adds its own matching px-1 (4px): 4 + 4 = 8,
+                // the exact same total inset from the sidebar's true edge
+                // as before, split the same way SIDEBAR_ROW_CLASS splits
+                // its own 8px with SidebarGroup — so the avatar's position
+                // doesn't move, but the pill now has the same 4px breathing
+                // room around its content that the nav rows have.
+                //
+                // In rail mode (isRailCollapsed): w-full + justify-center
+                // was tried first and didn't visibly center it (button
+                // stayed at w-full from the base variant regardless).
+                // size-8 mx-auto flex items-center justify-center p-0 is
+                // the exact same "fixed square + auto margin" pattern
+                // already proven to work for the nav rows and rail group
+                // icons right below this (see SIDEBAR_ROW_CLASS's and the
+                // rail group button's own mx-auto in app-sidebar.tsx) —
+                // using the identical, already-working mechanism instead of
+                // a different one for just this button.
+                className={
+                  isRailCollapsed
+                    ? "size-8 mx-auto flex items-center justify-center p-0 data-open:bg-sidebar-accent data-open:text-sidebar-accent-foreground"
+                    : "px-1 has-[>svg:last-child]:pr-1 data-open:bg-sidebar-accent data-open:text-sidebar-accent-foreground"
+                }
               />
             }
           >
@@ -110,12 +146,21 @@ export function CompanySwitcher({
                 <Building2Icon className="size-4" />
               </AvatarFallback>
             </Avatar>
-            <div className="grid flex-1 text-left text-sm leading-tight">
-              <span className="truncate font-medium">
-                {activeCompany ? activeCompany.name : "All Companies"}
-              </span>
-            </div>
-            <ChevronsUpDownIcon className="ml-auto" />
+            {/* Rendered conditionally now, not just visually hidden —
+                real JS branch instead of `group-data-[collapsible=icon]:hidden`
+                (see isRailCollapsed comment above). Not rendering these at
+                all in rail mode means the button truly has only the avatar
+                as a child, so justify-center has nothing else to fight. */}
+            {!isRailCollapsed && (
+              <>
+                <div className="grid flex-1 text-left text-sm leading-tight">
+                  <span className="truncate font-medium">
+                    {activeCompany ? activeCompany.name : "All Companies"}
+                  </span>
+                </div>
+                <ChevronsUpDownIcon className="ml-auto" />
+              </>
+            )}
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-64" align="start" sideOffset={4}>
             <DropdownMenuGroup>

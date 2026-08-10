@@ -56,7 +56,14 @@ export default async function DashboardLayout({
       <SidebarProvider
         style={
           {
-            "--sidebar-width": "calc(var(--spacing) * 55)",
+            // 64 * 0.25rem (Tailwind's --spacing base unit) = 16rem — nudged
+            // back up from 60 (15rem) per feedback that 15rem felt a touch
+            // too tight after the chevron-centering fix. This inline
+            // override wins over the SIDEBAR_WIDTH default in ui/sidebar.tsx's
+            // SidebarProvider (its own `style` prop spreads `...style`
+            // last), so it's the one that actually needs editing to change
+            // the rendered width.
+            "--sidebar-width": "calc(var(--spacing) * 62)",
             "--header-height": "calc(var(--spacing) * 12)",
           } as React.CSSProperties
         }
