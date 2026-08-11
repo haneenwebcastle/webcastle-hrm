@@ -328,6 +328,33 @@ export function AppSidebar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Separate from the mount-only seeding effect above: that one only ever
+  // fires once, so clicking an item inside a *collapsed* group's hover
+  // flyout (see NavHoverFlyout) navigated you to the right page but left
+  // the group itself collapsed — the flyout closes (see its own pathname
+  // effect) but nothing was expanding the section behind it, so the newly
+  // active item was invisible until you manually clicked the title open.
+  // This re-runs on every navigation and, unlike the seeding effect,
+  // unconditionally force-opens whichever group contains the new active
+  // route — landing on/navigating to a page should always reveal it in
+  // the expanded list, even if you'd previously collapsed that group.
+  React.useEffect(() => {
+    const activeGroup = NAV_GROUPS.find((group) => group.items.some((item) => isNavItemActive(item.href)))
+    if (!activeGroup) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOpenGroups((prev) => {
+      if (prev[activeGroup.label]) return prev
+      const next = { ...prev, [activeGroup.label]: true }
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      } catch {
+        // Best-effort persistence only.
+      }
+      return next
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname])
+
   const isGroupOpen = (label: string) => openGroups[label] ?? false
 
   const toggleGroup = (label: string, currentlyOpen: boolean) => {

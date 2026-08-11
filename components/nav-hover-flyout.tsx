@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { createPortal } from "react-dom"
+import { usePathname } from "next/navigation"
 
 import { cn } from "@/lib/utils"
 
@@ -74,6 +75,20 @@ export function NavHoverFlyout({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (disabled) setOpen(false)
   }, [disabled])
+
+  // Close automatically once a click on one of this flyout's item links
+  // actually navigates — clicking "Work Types" used to leave the flyout
+  // floating open over the now-wrong page until the next unrelated
+  // mouseleave. There's no clean way to intercept the click itself (the
+  // items are passed in as opaque `children`, this component doesn't own
+  // their onClick), so instead this just reacts to the one signal that's
+  // guaranteed to fire exactly when navigation actually completes: the
+  // pathname changing.
+  const pathname = usePathname()
+  React.useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOpen(false)
+  }, [pathname])
 
   return (
     <>
