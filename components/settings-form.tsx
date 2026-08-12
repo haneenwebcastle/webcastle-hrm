@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import {
   Select,
   SelectContent,
@@ -494,15 +495,41 @@ function SettingControl({
     }
 
     case "text":
-    default:
+    default: {
+      const stringValue = typeof value === "string" ? value : ""
+      // Most `text` settings are a single short value (an SMTP host, a
+      // from-name, ...) and fit an <Input> fine. A handful (e.g.
+      // statutory.pt_slabs) store a JSON-encoded array/object as their
+      // string value instead — there's no separate uiControl type for
+      // "JSON text" (see SettingUiControl in lib/api.ts), so this widens
+      // the existing "text" control generically for any value that looks
+      // like JSON, rather than special-casing a specific setting key. A
+      // multi-line box is just more usable for that shape of value; the
+      // string itself round-trips untouched either way (no JSON.parse/
+      // stringify here — onChange always hands back the raw textarea
+      // string, same as the Input branch did).
+      const looksLikeJson = /^\s*[[{]/.test(stringValue)
+      if (looksLikeJson) {
+        return (
+          <Textarea
+            id={id}
+            className="max-w-xl font-mono text-xs"
+            rows={6}
+            value={stringValue}
+            onChange={(e) => onChange(e.target.value)}
+            disabled={disabled}
+          />
+        )
+      }
       return (
         <Input
           id={id}
           className="max-w-xs"
-          value={typeof value === "string" ? value : ""}
+          value={stringValue}
           onChange={(e) => onChange(e.target.value)}
           disabled={disabled}
         />
       )
+    }
   }
 }

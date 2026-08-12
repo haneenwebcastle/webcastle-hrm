@@ -3652,3 +3652,632 @@ export async function getLeaveUsageSummaryReport(
     headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
   });
 }
+
+// --- Salary Components (Payroll module) ---
+// Mirrors apis/src/modules/salary-component/*.ts. Money fields elsewhere in
+// this module are always integer minor units (paise) — see formatMinorUnits
+// in lib/format-money.ts for display-time conversion.
+
+export type SalaryComponentType = "earning" | "deduction";
+export type SalaryComponentCalculationType = "percentage" | "statutory" | "formula";
+export type SalaryComponentPercentageOf = "grossEarnings" | "basic" | "ctc";
+
+export interface SalaryComponent {
+  id: string;
+  companyId: string;
+  name: string;
+  code: string;
+  type: SalaryComponentType;
+  calculationType: SalaryComponentCalculationType;
+  percentageOf: SalaryComponentPercentageOf | null;
+  taxable: boolean;
+  // System-seeded statutory rows (EPF/ESIC/PT/LWF) — can't be edited/deleted
+  // through the UI, disable those actions when this is true.
+  isStatutory: boolean;
+  isSystem: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedSalaryComponents {
+  items: SalaryComponent[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface SalaryComponentOption {
+  id: string;
+  name: string;
+}
+
+export async function listSalaryComponents(
+  token: string,
+  params: { search?: string; companyId?: string; type?: SalaryComponentType; page?: number; limit?: number } = {}
+): Promise<PaginatedSalaryComponents> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.type) query.set("type", params.type);
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedSalaryComponents>(`/salary-components${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getSalaryComponentOptions(
+  token: string,
+  companyId?: string
+): Promise<SalaryComponentOption[]> {
+  return apiFetch<SalaryComponentOption[]>("/salary-components/options", {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function getSalaryComponent(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<SalaryComponent> {
+  return apiFetch<SalaryComponent>(`/salary-components/${id}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function createSalaryComponent(
+  token: string,
+  data: {
+    companyId: string;
+    name: string;
+    code: string;
+    type: SalaryComponentType;
+    calculationType: SalaryComponentCalculationType;
+    percentageOf?: SalaryComponentPercentageOf;
+    taxable: boolean;
+  }
+): Promise<SalaryComponent> {
+  return apiFetch<SalaryComponent>("/salary-components", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(data.companyId) },
+  });
+}
+
+export async function updateSalaryComponent(
+  token: string,
+  id: string,
+  data: {
+    name?: string;
+    code?: string;
+    type?: SalaryComponentType;
+    calculationType?: SalaryComponentCalculationType;
+    percentageOf?: SalaryComponentPercentageOf;
+    taxable?: boolean;
+  },
+  companyId?: string
+): Promise<SalaryComponent> {
+  return apiFetch<SalaryComponent>(`/salary-components/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function deleteSalaryComponent(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<null> {
+  return apiFetch<null>(`/salary-components/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+// --- Salary Structures (Payroll module) ---
+
+export interface SalaryStructureComponent {
+  salaryComponentId: string;
+  name: string;
+  type: SalaryComponentType;
+  calculationType: SalaryComponentCalculationType;
+  percentageOf: SalaryComponentPercentageOf | null;
+  // A percentage number, e.g. 40 for 40% — not a fraction.
+  value: number;
+  isBasicComponent: boolean;
+  includeInPfWage: boolean;
+}
+
+export interface SalaryStructure {
+  id: string;
+  companyId: string;
+  name: string;
+  description: string | null;
+  components: SalaryStructureComponent[];
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedSalaryStructures {
+  items: SalaryStructure[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface SalaryStructureOption {
+  id: string;
+  name: string;
+}
+
+// Input shape for creating/replacing a structure's components — exactly one
+// entry may have isBasicComponent: true; any number may have
+// includeInPfWage: true. See PATCH's doc comment below: it replaces the
+// whole array wholesale, no partial merge.
+export interface SalaryStructureComponentInput {
+  salaryComponentId: string;
+  value: number;
+  isBasicComponent?: boolean;
+  includeInPfWage?: boolean;
+}
+
+export async function listSalaryStructures(
+  token: string,
+  params: { search?: string; companyId?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedSalaryStructures> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedSalaryStructures>(`/salary-structures${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getSalaryStructureOptions(
+  token: string,
+  companyId?: string
+): Promise<SalaryStructureOption[]> {
+  return apiFetch<SalaryStructureOption[]>("/salary-structures/options", {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function getSalaryStructure(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<SalaryStructure> {
+  return apiFetch<SalaryStructure>(`/salary-structures/${id}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function createSalaryStructure(
+  token: string,
+  data: {
+    companyId: string;
+    name: string;
+    description?: string;
+    components: SalaryStructureComponentInput[];
+  }
+): Promise<SalaryStructure> {
+  return apiFetch<SalaryStructure>("/salary-structures", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(data.companyId) },
+  });
+}
+
+/**
+ * PATCH replaces the whole `components` array wholesale — there's no partial
+ * merge on the backend, so the edit form must always resend every component
+ * (not just the ones that changed).
+ */
+export async function updateSalaryStructure(
+  token: string,
+  id: string,
+  data: {
+    name?: string;
+    description?: string;
+    components?: SalaryStructureComponentInput[];
+  },
+  companyId?: string
+): Promise<SalaryStructure> {
+  return apiFetch<SalaryStructure>(`/salary-structures/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function deleteSalaryStructure(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<null> {
+  return apiFetch<null>(`/salary-structures/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+// --- Employee Salary Assignments (Payroll module) ---
+// One row per (membership, effective period) — the currently open one has
+// effectiveTo: null. Creating a new assignment auto-closes the previous open
+// one; backdating before the currently-open assignment's effectiveFrom is
+// rejected (409).
+
+export type SalaryAnchorBase = "grossEarnings" | "basic" | "ctc";
+
+export interface EmployeeSalaryAssignment {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  salaryStructureId: string;
+  anchorBase: SalaryAnchorBase;
+  anchorAmountMinorUnits: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function listEmployeeSalaryAssignments(
+  token: string,
+  params: { membershipId?: string; companyId?: string } = {}
+): Promise<EmployeeSalaryAssignment[]> {
+  const query = new URLSearchParams();
+  if (params.membershipId) query.set("membershipId", params.membershipId);
+  const qs = query.toString();
+  return apiFetch<EmployeeSalaryAssignment[]>(`/employee-salary-assignments${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function createEmployeeSalaryAssignment(
+  token: string,
+  data: {
+    companyId: string;
+    membershipId: string;
+    salaryStructureId: string;
+    anchorBase: SalaryAnchorBase;
+    anchorAmountMinorUnits: number;
+    effectiveFrom: string;
+    effectiveTo?: null;
+  }
+): Promise<EmployeeSalaryAssignment> {
+  return apiFetch<EmployeeSalaryAssignment>("/employee-salary-assignments", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(data.companyId) },
+  });
+}
+
+/** Deleting an open-ended (effectiveTo: null) assignment reopens its predecessor. */
+export async function deleteEmployeeSalaryAssignment(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<null> {
+  return apiFetch<null>(`/employee-salary-assignments/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+// --- Payroll Runs (Payroll module) ---
+
+export type PayrollRunStatus = "draft" | "calculated" | "approved" | "released";
+
+export interface PayrollLineItemComponentAmount {
+  componentId: string;
+  name: string;
+  amountMinorUnits: number;
+  sourceAdjustmentId?: string;
+  taxable?: boolean;
+}
+
+export interface PayrollRunLineItem {
+  membershipId: string;
+  salaryStructureId: string;
+  earnings: PayrollLineItemComponentAmount[];
+  deductions: PayrollLineItemComponentAmount[];
+  grossEarningsMinorUnits: number;
+  totalDeductionsMinorUnits: number;
+  netPayMinorUnits: number;
+}
+
+export interface PayrollRunSkippedMembership {
+  membershipId: string;
+  reason: string;
+}
+
+export interface PayrollRun {
+  id: string;
+  companyId: string;
+  // "YYYY-MM"
+  yearMonth: string;
+  status: PayrollRunStatus;
+  lineItems: PayrollRunLineItem[];
+  skippedMemberships: PayrollRunSkippedMembership[];
+  calculatedAt: string | null;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  releasedAt: string | null;
+  releasedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedPayrollRuns {
+  items: PayrollRun[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface PayrollRunHistoryEntry {
+  id: string;
+  yearMonth: string;
+  status: PayrollRunStatus;
+  totalGrossEarningsMinorUnits: number;
+  totalDeductionsMinorUnits: number;
+  totalNetPayMinorUnits: number;
+  employeeCount: number;
+}
+
+export async function listPayrollRuns(
+  token: string,
+  params: {
+    companyId?: string;
+    status?: PayrollRunStatus;
+    yearMonth?: string;
+    page?: number;
+    limit?: number;
+  } = {}
+): Promise<PaginatedPayrollRuns> {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  if (params.yearMonth) query.set("yearMonth", params.yearMonth);
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedPayrollRuns>(`/payroll-runs${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+/** GET /payroll-runs/history — named distinctly from listPayrollRuns since it returns a flat summary array, not a paginated PayrollRun[] list. */
+export async function getPayrollRunHistory(
+  token: string,
+  params: { companyId?: string; fromYearMonth?: string; toYearMonth?: string } = {}
+): Promise<PayrollRunHistoryEntry[]> {
+  const query = new URLSearchParams();
+  if (params.fromYearMonth) query.set("fromYearMonth", params.fromYearMonth);
+  if (params.toYearMonth) query.set("toYearMonth", params.toYearMonth);
+  const qs = query.toString();
+  return apiFetch<PayrollRunHistoryEntry[]>(`/payroll-runs/history${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+export async function getPayrollRun(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<PayrollRun> {
+  return apiFetch<PayrollRun>(`/payroll-runs/${id}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+/** 409 if a run for that period already exists in any status. */
+export async function createPayrollRun(
+  token: string,
+  data: { companyId: string; yearMonth: string }
+): Promise<PayrollRun> {
+  return apiFetch<PayrollRun>("/payroll-runs", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(data.companyId) },
+  });
+}
+
+/** 409 if already approved/released. */
+export async function calculatePayrollRun(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<PayrollRun> {
+  return apiFetch<PayrollRun>(`/payroll-runs/${id}/calculate`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+/** Only valid from "calculated". */
+export async function approvePayrollRun(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<PayrollRun> {
+  return apiFetch<PayrollRun>(`/payroll-runs/${id}/approve`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+/** Only valid from "approved", back to "calculated". 409 if "released" (terminal). */
+export async function revertPayrollRun(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<PayrollRun> {
+  return apiFetch<PayrollRun>(`/payroll-runs/${id}/revert`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+/** Only valid from "approved". */
+export async function releasePayrollRun(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<PayrollRun> {
+  return apiFetch<PayrollRun>(`/payroll-runs/${id}/release`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+/** Only valid from "draft". */
+export async function deletePayrollRun(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<null> {
+  return apiFetch<null>(`/payroll-runs/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+// --- Payslips (nested under Payroll Runs) ---
+// GET /payroll-runs/:runId/payslips/:membershipId returns a binary PDF, not
+// JSON — that one is NOT wrapped here, it goes through the Route Handler
+// proxy pattern instead (see app/api/payroll-runs/[id]/payslips/[membershipId]/route.ts),
+// same reasoning as employee-documents' download route.
+
+export interface PayslipListEntry {
+  membershipId: string;
+  employeeName: string;
+  netPayMinorUnits: number;
+  pdfPath: string;
+}
+
+/** 409 if the run isn't "released". */
+export async function listPayslips(
+  token: string,
+  runId: string,
+  companyId?: string
+): Promise<PayslipListEntry[]> {
+  return apiFetch<PayslipListEntry[]>(`/payroll-runs/${runId}/payslips`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+// --- Payroll Adjustments ---
+// Ad-hoc bonuses/incentives/reimbursements/deductions layered onto a
+// membership's payroll for a specific period, folded into that period's run
+// at calculate time. Mutations are all rejected (409) once that period's run
+// is already approved/released.
+
+export type PayrollAdjustmentType = "bonus" | "incentive" | "reimbursement" | "deduction";
+
+export interface PayrollAdjustment {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  // "YYYY-MM"
+  yearMonth: string;
+  type: PayrollAdjustmentType;
+  label: string;
+  amountMinorUnits: number;
+  taxable: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedPayrollAdjustments {
+  items: PayrollAdjustment[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function listPayrollAdjustments(
+  token: string,
+  params: {
+    companyId?: string;
+    membershipId?: string;
+    yearMonth?: string;
+    page?: number;
+    limit?: number;
+  } = {}
+): Promise<PaginatedPayrollAdjustments> {
+  const query = new URLSearchParams();
+  if (params.membershipId) query.set("membershipId", params.membershipId);
+  if (params.yearMonth) query.set("yearMonth", params.yearMonth);
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiFetch<PaginatedPayrollAdjustments>(`/payroll-adjustments${qs ? `?${qs}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+/** 409 if that period's run is already approved/released. */
+export async function createPayrollAdjustment(
+  token: string,
+  data: {
+    companyId: string;
+    membershipId: string;
+    yearMonth: string;
+    type: PayrollAdjustmentType;
+    label: string;
+    amountMinorUnits: number;
+    taxable: boolean;
+  }
+): Promise<PayrollAdjustment> {
+  return apiFetch<PayrollAdjustment>("/payroll-adjustments", {
+    method: "POST",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(data.companyId) },
+  });
+}
+
+/** 409 if that period's run is already approved/released. */
+export async function updatePayrollAdjustment(
+  token: string,
+  id: string,
+  data: {
+    type?: PayrollAdjustmentType;
+    label?: string;
+    amountMinorUnits?: number;
+    taxable?: boolean;
+  },
+  companyId?: string
+): Promise<PayrollAdjustment> {
+  return apiFetch<PayrollAdjustment>(`/payroll-adjustments/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+/** 409 if that period's run is already approved/released. */
+export async function deletePayrollAdjustment(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<null> {
+  return apiFetch<null>(`/payroll-adjustments/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+// --- Statutory Settings ---
+// Reuses the existing generic settings API (listModuleSettings/writeSetting
+// above, from Phase 5b) rather than duplicating a payroll-specific settings
+// wrapper — call listModuleSettings(token, { module: "statutory_settings",
+// companyId }) and writeSetting(token, key, { companyId, scope: "company",
+// value, effectiveFrom }), exactly like every other settings module already
+// does.

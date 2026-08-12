@@ -18,11 +18,14 @@ function makeQueryClient(): QueryClient {
       queries: {
         staleTime: 30 * 1000,
         // Server render / prefetch already lets our page-level `redirect()`
-        // auth guards throw; a client-side query retry-storming a 401/403
-        // response is never useful here, so don't retry those.
+        // auth guards throw; a client-side query retry-storming a 4xx
+        // (client error — bad auth, bad params, validation failure, etc.)
+        // is never useful since retrying sends the exact same request and
+        // gets the exact same rejection. Only retry on network failures /
+        // 5xx, where a transient blip is plausible.
         retry: (failureCount, error) => {
           const status = (error as { statusCode?: number } | null)?.statusCode
-          if (status === 401 || status === 403 || status === 404) return false
+          if (status !== undefined && status >= 400 && status < 500) return false
           return failureCount < 2
         },
       },

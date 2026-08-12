@@ -13,11 +13,7 @@ import type {
   UpdateMembershipProfileInput,
   WorkArrangement,
 } from "@/lib/api"
-import {
-  revealEmployeeBankDetailsAction,
-  updateEmployeeAction,
-  updateMembershipProfileAction,
-} from "@/app/dashboard/employees/actions"
+import { updateEmployeeAction, updateMembershipProfileAction } from "@/app/dashboard/employees/actions"
 import { membershipKeys } from "@/lib/queries/company-memberships"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -60,9 +56,6 @@ function toDateInputValue(iso: string | null): string {
 const PHONE_REGEX = /^\+?\d{7,15}$/
 const ZIP_REGEX = /^[A-Za-z0-9\- ]{3,12}$/
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-// Mirrors employee.schema.ts's local `bankAccountNumber` / `bankCode`.
-const BANK_ACCOUNT_REGEX = /^[A-Za-z0-9]{6,34}$/
-const BANK_CODE_REGEX = /^[A-Za-z0-9]{4,11}$/
 
 const GENDER_OPTIONS: { value: Gender; label: string }[] = [
   { value: "male", label: "Male" },
@@ -96,9 +89,12 @@ const EMPLOYMENT_TYPE_OPTIONS: { value: EmploymentType; label: string }[] = [
  * CompanyMembership) but presented as one form with two tabs, since from an
  * admin's point of view it's just "this person's profile". Deliberately
  * excludes bank/salary/statutory fields (Basic Salary, Bank Name/Branch/
- * Account Number, Bank Code #1/#2, Bank Country/State/City) — those need
- * field-level encryption-at-rest that doesn't exist yet, per the user's
- * explicit "defer" decision when scoping this task.
+ * Account Number, Bank Code #1/#2, Bank Country/State/City) — those now have
+ * their own dedicated "Bank Details" sheet (employee-bank-details-sheet.tsx,
+ * task #16), the same "one focused Sheet per topic" convention as
+ * employee-org-sheet.tsx/employee-documents-sheet.tsx, since that data is
+ * encrypted at rest and every reveal is audit-logged — deliberately kept
+ * separate from casual profile edits rather than folded in here.
  */
 export function EmployeeProfileSheet({
   membership,
@@ -142,35 +138,6 @@ export function EmployeeProfileSheet({
   const [emergencyContactRelation, setEmergencyContactRelation] =
     React.useState(membership.employeeEmergencyContactRelation ?? "")
 
-  const [bankName, setBankName] = React.useState(
-    membership.employeeBankName ?? ""
-  )
-  const [bankBranch, setBankBranch] = React.useState(
-    membership.employeeBankBranch ?? ""
-  )
-  const [bankCountry, setBankCountry] = React.useState(
-    membership.employeeBankCountry ?? ""
-  )
-  const [bankState, setBankState] = React.useState(
-    membership.employeeBankState ?? ""
-  )
-  const [bankCity, setBankCity] = React.useState(
-    membership.employeeBankCity ?? ""
-  )
-  // These three never prefill from the membership — the API never returns
-  // the decrypted value on any normal read (see lib/api.ts's
-  // EmployeeBankFields), only the masked Last4 shown via `revealed` below.
-  // Left blank here means "leave the stored value unchanged" on save, same
-  // convention as every other optional field in this form.
-  const [bankAccountNumber, setBankAccountNumber] = React.useState("")
-  const [bankCode1, setBankCode1] = React.useState("")
-  const [bankCode2, setBankCode2] = React.useState("")
-  const [revealed, setRevealed] = React.useState<{
-    bankAccountNumber: string | null
-    bankCode1: string | null
-    bankCode2: string | null
-  } | null>(null)
-
   const [workEmail, setWorkEmail] = React.useState(membership.workEmail ?? "")
   const [workPhone, setWorkPhone] = React.useState(membership.workPhone ?? "")
   const [shift, setShift] = React.useState(membership.shift ?? "")
@@ -203,21 +170,8 @@ export function EmployeeProfileSheet({
     mutationFn: (data: UpdateMembershipProfileInput) =>
       updateMembershipProfileAction(membership.id, data, companyId),
   })
-  const revealMutation = useMutation({
-    mutationFn: () =>
-      revealEmployeeBankDetailsAction(membership.employeeId, companyId),
-  })
   const isSubmitting =
     updateEmployeeMutation.isPending || updateMembershipMutation.isPending
-
-  const handleReveal = async () => {
-    const result = await revealMutation.mutateAsync()
-    if ("error" in result) {
-      toast.error(result.error)
-      return
-    }
-    setRevealed(result.details)
-  }
 
   // Mirrors the backend zod rules (see employee.schema.ts / company-
   // membership.schema.ts) so a bad value is caught immediately instead of
@@ -264,15 +218,6 @@ export function EmployeeProfileSheet({
         tab: "personal",
         message: "Experience: enter a value between 0 and 60 years",
       }
-    }
-    if (bankAccountNumber && !BANK_ACCOUNT_REGEX.test(bankAccountNumber)) {
-      return { tab: "personal", message: "Account number: 6-34 letters/digits" }
-    }
-    if (bankCode1 && !BANK_CODE_REGEX.test(bankCode1)) {
-      return { tab: "personal", message: "Bank Code 1: 4-11 letters/digits" }
-    }
-    if (bankCode2 && !BANK_CODE_REGEX.test(bankCode2)) {
-      return { tab: "personal", message: "Bank Code 2: 4-11 letters/digits" }
     }
     if (workEmail && !EMAIL_REGEX.test(workEmail)) {
       return {
@@ -321,14 +266,6 @@ export function EmployeeProfileSheet({
       ...(emergencyContactName && { emergencyContactName }),
       ...(emergencyContactPhone && { emergencyContactPhone }),
       ...(emergencyContactRelation && { emergencyContactRelation }),
-      ...(bankName && { bankName }),
-      ...(bankBranch && { bankBranch }),
-      ...(bankCountry && { bankCountry }),
-      ...(bankState && { bankState }),
-      ...(bankCity && { bankCity }),
-      ...(bankAccountNumber && { bankAccountNumber }),
-      ...(bankCode1 && { bankCode1 }),
-      ...(bankCode2 && { bankCode2 }),
     }
     const employmentData: UpdateMembershipProfileInput = {
       ...(joiningDate && { joiningDate }),
@@ -579,124 +516,6 @@ export function EmployeeProfileSheet({
                 />
               </div>
 
-              <div className="mt-2 flex flex-col gap-3 rounded-lg border p-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">Bank details</span>
-                  {!revealed && (
-                    <button
-                      type="button"
-                      className="text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
-                      onClick={() => void handleReveal()}
-                      disabled={revealMutation.isPending}
-                    >
-                      {revealMutation.isPending
-                        ? "Revealing…"
-                        : "Reveal account/bank codes"}
-                    </button>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="profile-bank-name">Bank name</Label>
-                    <Input
-                      id="profile-bank-name"
-                      maxLength={150}
-                      value={bankName}
-                      onChange={(e) => setBankName(e.target.value)}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="profile-bank-branch">Branch</Label>
-                    <Input
-                      id="profile-bank-branch"
-                      maxLength={150}
-                      value={bankBranch}
-                      onChange={(e) => setBankBranch(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="profile-bank-country">Bank country</Label>
-                    <Input
-                      id="profile-bank-country"
-                      maxLength={100}
-                      value={bankCountry}
-                      onChange={(e) => setBankCountry(e.target.value)}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="profile-bank-state">Bank state</Label>
-                    <Input
-                      id="profile-bank-state"
-                      maxLength={100}
-                      value={bankState}
-                      onChange={(e) => setBankState(e.target.value)}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="profile-bank-city">Bank city</Label>
-                    <Input
-                      id="profile-bank-city"
-                      maxLength={100}
-                      value={bankCity}
-                      onChange={(e) => setBankCity(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="profile-bank-account">Account number</Label>
-                  <Input
-                    id="profile-bank-account"
-                    maxLength={34}
-                    placeholder={
-                      revealed?.bankAccountNumber ??
-                      (membership.employeeBankAccountNumberLast4
-                        ? `•••• ${membership.employeeBankAccountNumberLast4} — enter to replace`
-                        : "Not set — enter to add")
-                    }
-                    value={bankAccountNumber}
-                    onChange={(e) => setBankAccountNumber(e.target.value)}
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="profile-bank-code1">Bank code 1</Label>
-                    <Input
-                      id="profile-bank-code1"
-                      maxLength={11}
-                      placeholder={
-                        revealed?.bankCode1 ??
-                        (membership.employeeBankCode1Last4
-                          ? `•••• ${membership.employeeBankCode1Last4} — enter to replace`
-                          : "Not set — enter to add")
-                      }
-                      value={bankCode1}
-                      onChange={(e) => setBankCode1(e.target.value)}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="profile-bank-code2">Bank code 2</Label>
-                    <Input
-                      id="profile-bank-code2"
-                      maxLength={11}
-                      placeholder={
-                        revealed?.bankCode2 ??
-                        (membership.employeeBankCode2Last4
-                          ? `•••• ${membership.employeeBankCode2Last4} — enter to replace`
-                          : "Not set — enter to add")
-                      }
-                      value={bankCode2}
-                      onChange={(e) => setBankCode2(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Account number and bank codes are encrypted at rest and never
-                  shown by default — revealing them is logged. Leave a field
-                  blank to keep its current value.
-                </p>
-              </div>
             </>
           )}
           {tab === "employment" && (

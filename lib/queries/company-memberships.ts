@@ -1,10 +1,20 @@
 import { queryOptions } from "@tanstack/react-query"
 
+import type { CompanyMembershipWithEmployee, PaginatedCompanyMemberships } from "@/lib/api"
 import {
   getCompanyMembershipQuery,
   getOrgChartQuery,
   listCompanyMembershipsQuery,
 } from "@/app/dashboard/employees/actions"
+
+// The backend's listMembershipsQuerySchema (apis/src/modules/company-membership/
+// company-membership.schema.ts) caps `limit` at 100 — anything higher 422s.
+// There's no `ids`/`membershipIds` filter to fetch an exact set by id, so
+// "give me every membership in this company" (needed to resolve
+// membershipId -> employee name for payroll line items/adjustments, which
+// can reference any membership regardless of page size) has to page through
+// in batches of this size rather than trust a single request to cover it.
+const MAX_LIST_LIMIT = 100
 
 // The real "employee directory" query params — one row per
 // (employee, company) pair. Mirrors apis/src/modules/company-membership/
@@ -53,6 +63,38 @@ export const membershipsListQueryOptions = (params: CompanyMembershipsListParams
   queryOptions({
     queryKey: membershipKeys.list(params),
     queryFn: () => listCompanyMembershipsQuery(params),
+  })
+
+/**
+ * Fetches every membership matching the given filters (ignoring `page`/
+ * `limit` on the input — this always walks every page at the backend's max
+ * page size). For "resolve membershipId -> employee name across this whole
+ * company" use sites (payroll line items/adjustments) where the caller needs
+ * the complete roster, not one page of it. See MAX_LIST_LIMIT above for why
+ * a single `limit: 500`-style request isn't an option.
+ */
+async function listAllCompanyMemberships(
+  params: Omit<CompanyMembershipsListParams, "page" | "limit">
+): Promise<CompanyMembershipWithEmployee[]> {
+  const items: CompanyMembershipWithEmployee[] = []
+  let page = 1
+  while (true) {
+    const result: PaginatedCompanyMemberships = await listCompanyMembershipsQuery({
+      ...params,
+      page,
+      limit: MAX_LIST_LIMIT,
+    })
+    items.push(...result.items)
+    if (items.length >= result.total || result.items.length === 0) break
+    page += 1
+  }
+  return items
+}
+
+export const allMembershipsListQueryOptions = (params: Omit<CompanyMembershipsListParams, "page" | "limit">) =>
+  queryOptions({
+    queryKey: [...membershipKeys.lists(), "all", params] as const,
+    queryFn: () => listAllCompanyMemberships(params),
   })
 
 export const membershipQueryOptions = (id: string, companyId?: string) =>

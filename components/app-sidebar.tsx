@@ -54,6 +54,7 @@ import {
   ShieldIcon,
   UsersIcon,
   UsersRoundIcon,
+  WalletIcon,
 } from "lucide-react"
 
 // Companies is permission-gated like every other item here (company.view) —
@@ -192,6 +193,31 @@ const NAV_GROUPS = [
     ],
   },
   {
+    label: "Payroll",
+    icon: WalletIcon,
+    items: [
+      {
+        href: "/dashboard/salary-components",
+        label: "Salary Components",
+        icon: WalletIcon,
+        permission: "salary_components.view",
+      },
+      {
+        href: "/dashboard/salary-structures",
+        label: "Salary Structures",
+        icon: WalletIcon,
+        permission: "salary_structures.view",
+      },
+      { href: "/dashboard/payroll-runs", label: "Payroll Runs", icon: WalletIcon, permission: "payroll.view" },
+      {
+        href: "/dashboard/payroll-history",
+        label: "Payroll History",
+        icon: HistoryIcon,
+        permission: "payroll.view",
+      },
+    ],
+  },
+  {
     label: "Management",
     icon: ShieldIcon,
     items: [
@@ -212,6 +238,7 @@ const NAV_GROUPS = [
           "employee_settings.view",
           "attendance_settings.view",
           "mail_settings.view",
+          "statutory_settings.view",
         ],
       },
       { href: "/dashboard/audit-log", label: "Audit Log", icon: HistoryIcon, permission: "audit_log.view" },

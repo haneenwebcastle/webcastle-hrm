@@ -127,24 +127,52 @@ export function AuditLogViewer({
   )
 }
 
+// "YYYY-MM" -> "August 2026" — same conversion as payroll-runs-table.tsx's
+// formatYearMonth (no shared date-format utility exists yet), used below for
+// PayrollRun audit entries, which have no name-like field of their own.
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+]
+
+function formatYearMonth(yearMonth: string): string {
+  const [year, month] = yearMonth.split("-")
+  const monthIndex = Number(month) - 1
+  if (!year || Number.isNaN(monthIndex) || monthIndex < 0 || monthIndex > 11) return yearMonth
+  return `${MONTH_NAMES[monthIndex]} ${year}`
+}
+
 /**
  * Every recordAudit() call site across the app stores whatever `before`/
  * `after` payload it had on hand — those shapes differ per entity type
  * (WorkType has `name`, Setting/EmailTemplate are keyed by a human `key`
- * string, EmployeeDocument has `originalFileName`, etc.), but a handful of
- * field names cover the overwhelming majority of them. Reading generically
- * off `after`/`before` here means every entity type gets a readable label
- * for free — new modules don't need a matching change in this component the
- * way they would if this were a per-entityType switch statement — while the
- * raw entityId (the actual, unambiguous foreign key) is still always shown
- * alongside it, never replaced.
+ * string, EmployeeDocument has `originalFileName`, PayrollRunAdjustment has
+ * `label`, EmployeeSalaryAssignment has `employeeName`, etc.), but a handful
+ * of field names cover the overwhelming majority of them. Reading
+ * generically off `after`/`before` here means every entity type gets a
+ * readable label for free — new modules don't need a matching change in
+ * this component the way they would if this were a per-entityType switch
+ * statement — while the raw entityId (the actual, unambiguous foreign key)
+ * is still always shown alongside it, never replaced.
  */
 const getEntityLabel = (entry: AuditLogEntry): string | null => {
   const payload = (entry.after ?? entry.before) as Record<string, unknown> | null | undefined
   if (!payload || typeof payload !== "object") return null
   const candidate =
-    payload.name ?? payload.key ?? payload.slug ?? payload.originalFileName ?? payload.email;
-  return typeof candidate === "string" && candidate.length > 0 ? candidate : null
+    payload.name ??
+    payload.key ??
+    payload.slug ??
+    payload.originalFileName ??
+    payload.email ??
+    payload.label ??
+    payload.employeeName;
+  if (typeof candidate === "string" && candidate.length > 0) return candidate
+  // PayrollRun's identifying attribute is its pay period, not a name — format
+  // it the same human-readable way the rest of the payroll UI does.
+  if (typeof payload.yearMonth === "string" && payload.yearMonth.length > 0) {
+    return formatYearMonth(payload.yearMonth)
+  }
+  return null
 }
 
 function AuditLogRow({

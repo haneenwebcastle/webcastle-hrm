@@ -224,7 +224,7 @@ export function EmployeeDocumentsSheet({
                   </span>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button variant="ghost" size="icon" render={
+                  <Button variant="ghost" size="icon" nativeButton={false} render={
                     <a
                       href={`/api/employee-documents/${doc.id}/download${companyId ? `?companyId=${companyId}` : ""}`}
                     />

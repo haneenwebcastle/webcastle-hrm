@@ -61,6 +61,8 @@ import { EmployeeOrgSheet } from "@/components/employee-org-sheet"
 import { EmployeeProfileSheet } from "@/components/employee-profile-sheet"
 import { EmployeeDocumentsSheet } from "@/components/employee-documents-sheet"
 import { EmployeeShiftSheet } from "@/components/employee-shift-sheet"
+import { EmployeeSalarySheet } from "@/components/employee-salary-sheet"
+import { EmployeeBankDetailsSheet } from "@/components/employee-bank-details-sheet"
 
 interface EmployeesTableProps {
   initialSearch: string
@@ -82,6 +84,8 @@ interface EmployeesTableProps {
   canUploadDocuments: boolean
   canDeleteDocuments: boolean
   canManageShifts: boolean
+  canViewSalary: boolean
+  canManageSalary: boolean
 }
 
 const LIFECYCLE_OPTIONS: { value: "active" | "inactive" | "offboarded"; label: string }[] = [
@@ -104,6 +108,8 @@ export function EmployeesTable({
   canUploadDocuments,
   canDeleteDocuments,
   canManageShifts,
+  canViewSalary,
+  canManageSalary,
 }: EmployeesTableProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -125,6 +131,10 @@ export function EmployeesTable({
   const [documentsSheetMembership, setDocumentsSheetMembership] =
     React.useState<CompanyMembershipWithEmployee | null>(null)
   const [shiftSheetMembership, setShiftSheetMembership] =
+    React.useState<CompanyMembershipWithEmployee | null>(null)
+  const [salarySheetMembership, setSalarySheetMembership] =
+    React.useState<CompanyMembershipWithEmployee | null>(null)
+  const [bankDetailsSheetMembership, setBankDetailsSheetMembership] =
     React.useState<CompanyMembershipWithEmployee | null>(null)
   const [companySheetTarget, setCompanySheetTarget] = React.useState<
     { employeeId: string; employeeName: string; employeeEmail: string } | null
@@ -539,6 +549,16 @@ export function EmployeesTable({
                     Shift & schedule
                   </DropdownMenuItem>
                 )}
+                {canViewSalary && (
+                  <DropdownMenuItem onClick={() => setSalarySheetMembership(membership)}>
+                    Salary assignment
+                  </DropdownMenuItem>
+                )}
+                {canEdit && (
+                  <DropdownMenuItem onClick={() => setBankDetailsSheetMembership(membership)}>
+                    Bank details
+                  </DropdownMenuItem>
+                )}
                 {canAssign && isSuperAdmin && (
                   <DropdownMenuItem
                     onClick={() =>
@@ -605,6 +625,7 @@ export function EmployeesTable({
       canDelete,
       canViewDocuments,
       canManageShifts,
+      canViewSalary,
       isSuperAdmin,
       handleSetLifecycle,
       handleRemoveMembership,
@@ -855,6 +876,28 @@ export function EmployeesTable({
           companyId={companyId}
           onOpenChange={(open) => {
             if (!open) setShiftSheetMembership(null)
+          }}
+        />
+      )}
+
+      {salarySheetMembership && (
+        <EmployeeSalarySheet
+          membership={salarySheetMembership}
+          companyId={companyId}
+          canManage={canManageSalary}
+          onOpenChange={(open) => {
+            if (!open) setSalarySheetMembership(null)
+          }}
+        />
+      )}
+
+      {bankDetailsSheetMembership && (
+        <EmployeeBankDetailsSheet
+          membership={bankDetailsSheetMembership}
+          companyId={companyId}
+          canEdit={canEdit}
+          onOpenChange={(open) => {
+            if (!open) setBankDetailsSheetMembership(null)
           }}
         />
       )}

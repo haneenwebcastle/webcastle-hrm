@@ -16,6 +16,7 @@ const SETTINGS_MODULES = [
   { key: "employee_settings", label: "Employee" },
   { key: "attendance_settings", label: "Attendance" },
   { key: "mail_settings", label: "Mail" },
+  { key: "statutory_settings", label: "Statutory Deductions" },
 ] as const
 
 export default async function SettingsPage() {

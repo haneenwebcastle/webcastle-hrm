@@ -146,6 +146,15 @@ export default async function EmployeesPage({
   // "shifts.assign" holder also implicitly benefits from having the sheet
   // open for.
   const canManageShifts = user.isSuperAdmin || user.permissions.includes("shifts.assign")
+  // Salary assignment (Payroll module, task #16) — gated on the
+  // SalaryStructure catalog's own module keys, not employees.*: "assign" is
+  // its own action on that module (same convention as shifts.assign/
+  // work_types.assign — see
+  // employee-salary-assignment.routes.ts's header comment), so a role can
+  // view/reassign employees' salary structures independently of general
+  // employee edit rights.
+  const canViewSalary = user.isSuperAdmin || user.permissions.includes("salary_structures.view")
+  const canManageSalary = user.isSuperAdmin || user.permissions.includes("salary_structures.assign")
 
   return (
     <>
@@ -166,6 +175,8 @@ export default async function EmployeesPage({
             canUploadDocuments={canUploadDocuments}
             canDeleteDocuments={canDeleteDocuments}
             canManageShifts={canManageShifts}
+            canViewSalary={canViewSalary}
+            canManageSalary={canManageSalary}
           />
         </HydrationBoundary>
       </div>

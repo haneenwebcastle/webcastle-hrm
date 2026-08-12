@@ -5,12 +5,14 @@ import {
   ApiError,
   addExistingEmployeeToCompany,
   assignMembershipRole,
+  createEmployeeSalaryAssignment,
   createEmployeeWithMembership,
   createShiftAssignment,
   createShiftScheduleException,
   createWorkTypeAssignment,
   deleteEmployee,
   deleteEmployeeDocument,
+  deleteEmployeeSalaryAssignment,
   deleteMembership,
   deleteShiftAssignment,
   deleteShiftScheduleException,
@@ -20,6 +22,7 @@ import {
   getOrgChart,
   listCompanyMemberships,
   listEmployeeDocuments,
+  listEmployeeSalaryAssignments,
   listEmployees,
   listShiftAssignments,
   listWorkTypeAssignments,
@@ -34,10 +37,12 @@ import {
   type DerivedScheduleDay,
   type DirectPermissionEntry,
   type EmployeeDocument,
+  type EmployeeSalaryAssignment,
   type OrgChartNode,
   type PaginatedCompanyMemberships,
   type PaginatedEmployees,
   type RevealedBankDetails,
+  type SalaryAnchorBase,
   type ShiftAssignment,
   type ShiftAssignmentKind,
   type ShiftScheduleException,
@@ -144,6 +149,21 @@ export async function listWorkTypeAssignmentsQuery(
   const token = await getSessionToken()
   if (!token) throw new Error("Not signed in")
   return listWorkTypeAssignments(token, membershipId, companyId)
+}
+
+// Salary assignments (Payroll module, task #16) — same effective-dated
+// "creating a new one auto-closes the previous open one" shape as shift/work
+// type assignments above, gated on salary_structures.view/assign (see
+// apis/src/modules/employee-salary-assignment/employee-salary-assignment.routes.ts's
+// header comment: "assign" is its own action on the SalaryStructure catalog's
+// module, not a new employees.* key).
+export async function listEmployeeSalaryAssignmentsQuery(
+  membershipId: string,
+  companyId?: string
+): Promise<EmployeeSalaryAssignment[]> {
+  const token = await getSessionToken()
+  if (!token) throw new Error("Not signed in")
+  return listEmployeeSalaryAssignments(token, { membershipId, companyId })
 }
 
 // --- Mutations ---
@@ -551,6 +571,61 @@ export async function deleteWorkTypeAssignmentAction(id: string): Promise<Employ
   } catch (error) {
     return {
       error: error instanceof ApiError ? error.message : "Failed to remove work type assignment",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
+export type EmployeeSalaryAssignmentActionResult =
+  | { success: true; assignment: EmployeeSalaryAssignment }
+  | { error: string; statusCode?: number }
+
+/** Creating a new assignment auto-closes the membership's previous open one server-side; backdating before the currently-open assignment's effectiveFrom is rejected with a 409 — see employee-salary-assignment.service.ts. */
+export async function createEmployeeSalaryAssignmentAction(
+  data: {
+    membershipId: string
+    salaryStructureId: string
+    anchorBase: SalaryAnchorBase
+    anchorAmountMinorUnits: number
+    effectiveFrom: string
+  },
+  companyId?: string
+): Promise<EmployeeSalaryAssignmentActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+  if (!companyId) return { error: "No company selected" }
+
+  try {
+    const assignment = await createEmployeeSalaryAssignment(token, {
+      ...data,
+      companyId,
+      effectiveTo: null,
+    })
+    revalidatePath("/dashboard/employees")
+    return { success: true, assignment }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to create salary assignment",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
+/** Deleting the currently-open assignment reopens its predecessor server-side — see employee-salary-assignment.service.ts. */
+export async function deleteEmployeeSalaryAssignmentAction(
+  id: string,
+  companyId?: string
+): Promise<EmployeeActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    await deleteEmployeeSalaryAssignment(token, id, companyId)
+    revalidatePath("/dashboard/employees")
+    return { success: true }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to remove salary assignment",
       statusCode: error instanceof ApiError ? error.statusCode : undefined,
     }
   }
