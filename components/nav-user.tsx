@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import {
   Avatar,
   AvatarFallback,
@@ -21,7 +22,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { ChevronsUpDownIcon, LogOutIcon } from "lucide-react"
+import { ChevronsUpDownIcon, LaptopIcon, LogOutIcon } from "lucide-react"
 
 export function NavUser({
   user,
@@ -33,6 +34,7 @@ export function NavUser({
   }
 }) {
   const { isMobile } = useSidebar()
+  const router = useRouter()
   const [isLoggingOut, setIsLoggingOut] = React.useState(false)
 
   const handleLogout = React.useCallback(() => {
@@ -92,6 +94,15 @@ export function NavUser({
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
+            {/* Self-service "logged-in devices" page — see
+                app/dashboard/my-sessions/page.tsx. Personal to every
+                employee (no permission gate), so it lives in the user menu
+                rather than the permission-gated sidebar nav groups in
+                app-sidebar.tsx. */}
+            <DropdownMenuItem onClick={() => router.push("/dashboard/my-sessions")}>
+              <LaptopIcon />
+              My Sessions
+            </DropdownMenuItem>
             <DropdownMenuItem disabled={isLoggingOut} onClick={handleLogout}>
               <LogOutIcon
               />

@@ -1,10 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { apiFetch, ApiError } from "@/lib/api"
-import { SESSION_COOKIE_NAME } from "@/lib/constants"
+import { clientMetaHeaders } from "@/lib/client-meta"
+import {
+  ACCESS_TOKEN_MAX_AGE_SECONDS,
+  REFRESH_COOKIE_NAME,
+  REFRESH_TOKEN_MAX_AGE_SECONDS,
+  SESSION_COOKIE_NAME,
+} from "@/lib/constants"
 import type { AuthProvider, RoleSummary } from "@/lib/session"
 
 interface LoginResult {
-  token: string
+  accessToken: string
+  refreshToken: string
   user: {
     id: string
     email: string
@@ -42,16 +49,30 @@ export async function POST(request: NextRequest) {
   try {
     const result = await apiFetch<LoginResult>("/auth/login", {
       method: "POST",
+      headers: clientMetaHeaders(request),
       body: JSON.stringify({ email: body.email, password: body.password }),
     })
 
     const response = NextResponse.json({ user: result.user })
-    response.cookies.set(SESSION_COOKIE_NAME, result.token, {
+    // Two-token model (risk R17): the API now returns a short-lived access
+    // token (15m) plus a long-lived opaque refresh token (30d) instead of a
+    // single 1-day JWT — see lib/api.ts's tryRefreshAccessToken and
+    // middleware.ts's proactive refresh for how these two cookies keep a
+    // session alive past the access token's 15 minutes without ever
+    // exposing either token to client-side JS.
+    response.cookies.set(SESSION_COOKIE_NAME, result.accessToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 24,
+      maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS,
+    })
+    response.cookies.set(REFRESH_COOKIE_NAME, result.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: REFRESH_TOKEN_MAX_AGE_SECONDS,
     })
     return response
   } catch (error) {

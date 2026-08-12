@@ -1,3 +1,11 @@
+import { cookies } from "next/headers";
+import {
+  ACCESS_TOKEN_MAX_AGE_SECONDS,
+  REFRESH_COOKIE_NAME,
+  REFRESH_TOKEN_MAX_AGE_SECONDS,
+  SESSION_COOKIE_NAME,
+} from "@/lib/constants";
+
 // Server-only fetch wrapper around the Express API (apis/sahayi-api).
 // Import this from Route Handlers / Server Components only — never from a
 // "use client" file, since API_BASE_URL points at a backend that isn't
@@ -24,21 +32,159 @@ export class ApiError extends Error {
   }
 }
 
+// The exact string apis/src/utils/jwt.ts's verifyToken throws for a
+// jsonwebtoken TokenExpiredError, surfaced verbatim through
+// apis/src/middlewares/auth.middleware.ts's 401 response body. This is
+// deliberately checked by *exact message*, not just "any 401 from an
+// authenticated route" — the same middleware also returns 401 for
+// "Token has been revoked" (an intentional server-side logout/session
+// revocation — retrying with a refreshed token would be wrong, the user is
+// meant to be signed out) and "Authentication temporarily unavailable"
+// (Redis unreachable, fails closed — retrying won't help and could hammer
+// an already-degraded dependency). Only "Token expired" means "this
+// specific credential aged out, a fresh one from the still-valid refresh
+// token should just work."
+const EXPIRED_ACCESS_TOKEN_MESSAGE = "Token expired";
+
+/**
+ * One-shot silent refresh: exchanges the refresh token cookie for a new
+ * access+refresh pair via POST /auth/refresh, and — when legally possible —
+ * persists both rotated cookies so later requests keep using them too (the
+ * API rotates the refresh token on every use; the old one stops working the
+ * moment a new one is issued, see apis/src/modules/session/session.service.ts's
+ * refreshTokens doc comment).
+ *
+ * Returns the new access token on success (for the caller to retry its
+ * original request with) or `null` on any failure — a failed refresh means
+ * the refresh token itself is invalid/expired/revoked, so the caller should
+ * treat this exactly like any other failed-auth 401 (surface it, which
+ * middleware.ts's route gate / lib/session.ts's getCurrentUser ultimately
+ * turn into a redirect to /login).
+ *
+ * Cookie-mutation caveat: `cookies().set(...)` is only legal from a Server
+ * Action or Route Handler, not a plain Server Component render — but this
+ * function is also reachable from there (e.g. lib/session.ts's
+ * getCurrentUser, called from app/dashboard/layout.tsx). When called from
+ * that context the `.set()` calls below throw; we swallow that and still
+ * return the fresh access token so *this* request's retry succeeds, we just
+ * can't make the rotation stick for the next request. That gap is why
+ * middleware.ts *also* does a proactive refresh-and-forward-cookies pass on
+ * every request to a protected path (the one place in this app that both
+ * runs before the Server Component render and can legally rewrite cookies
+ * for it) — this reactive path here is the second line of defense for
+ * whatever slips past that (clock-skew edge cases, or a token that expired
+ * in the few seconds between middleware running and the API call landing).
+ *
+ * Concurrency note (accepted, documented tradeoff — not fixed): if several
+ * Server Actions/Components all hit an expired access token at once, each
+ * calls this function independently with whatever refresh token cookie
+ * value *that request* was invoked with. Only the first to reach the API
+ * wins the rotation; the rest present a now-stale refresh token and get
+ * "Invalid or expired refresh token" back — indistinguishable, by design on
+ * the API side (see refreshTokens' doc comment there), from a genuinely
+ * invalid token, so there's no reliable signal here to retry differently
+ * for "raced with a concurrent refresh" vs. "actually invalid." A real fix
+ * would need a distributed lock/mutex around refresh, which is overkill for
+ * how rarely multiple requests land in the exact same sub-second window at
+ * the 15-minute boundary — the practical impact is that the "losing"
+ * request(s) surface a failure (retry the action, or get redirected to
+ * /login if it was a page load) while the "winning" one already refreshed
+ * the session successfully, so the user is never actually locked out, just
+ * occasionally has to retry one click.
+ */
+async function tryRefreshAccessToken(): Promise<string | null> {
+  let store: Awaited<ReturnType<typeof cookies>>;
+  let refreshToken: string | undefined;
+  try {
+    store = await cookies();
+    refreshToken = store.get(REFRESH_COOKIE_NAME)?.value;
+  } catch {
+    return null;
+  }
+  if (!refreshToken) return null;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+      cache: "no-store",
+    });
+    const body = (await res.json().catch(() => null)) as
+      | ApiEnvelope<{ accessToken: string; refreshToken: string }>
+      | null;
+
+    if (!res.ok || !body?.success || !body.data) return null;
+
+    const { accessToken, refreshToken: newRefreshToken } = body.data;
+
+    try {
+      store.set(SESSION_COOKIE_NAME, accessToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS,
+      });
+      store.set(REFRESH_COOKIE_NAME, newRefreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: REFRESH_TOKEN_MAX_AGE_SECONDS,
+      });
+    } catch {
+      // Called from a Server Component render — see this function's doc
+      // comment above. Fine: this request's retry still gets to use
+      // `accessToken` below, it just won't persist past this one request.
+    }
+
+    return accessToken;
+  } catch {
+    return null;
+  }
+}
+
+function hasAuthorizationHeader(headers: HeadersInit): boolean {
+  const record = headers as Record<string, string>;
+  return Boolean(record.Authorization ?? record.authorization);
+}
+
+function withAuthorization(headers: HeadersInit, token: string): HeadersInit {
+  return { ...(headers as Record<string, string>), Authorization: `Bearer ${token}` };
+}
+
 export async function apiFetch<T>(
   path: string,
   init?: RequestInit
 ): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
-    // This wrapper is used for auth/session data — never cache it.
-    cache: "no-store",
-  });
+  const headers: HeadersInit = {
+    "Content-Type": "application/json",
+    ...init?.headers,
+  };
 
-  const body = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
+  const doFetch = (h: HeadersInit) =>
+    fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers: h,
+      // This wrapper is used for auth/session data — never cache it.
+      cache: "no-store",
+    });
+
+  let res = await doFetch(headers);
+  let body = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
+
+  if (
+    res.status === 401 &&
+    body?.message === EXPIRED_ACCESS_TOKEN_MESSAGE &&
+    hasAuthorizationHeader(headers)
+  ) {
+    const newAccessToken = await tryRefreshAccessToken();
+    if (newAccessToken) {
+      res = await doFetch(withAuthorization(headers, newAccessToken));
+      body = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
+    }
+  }
 
   if (!res.ok || !body?.success) {
     throw new ApiError(
@@ -54,18 +200,37 @@ export async function apiFetch<T>(
  * Same as `apiFetch`, but for a `FormData` body (file uploads) — deliberately
  * does not set `Content-Type: application/json` like `apiFetch` does, since
  * that would break the multipart boundary `fetch` sets automatically for a
- * `FormData` body.
+ * `FormData` body. Carries the same silent-refresh-and-retry-once behavior
+ * as `apiFetch` — see its doc comments (EXPIRED_ACCESS_TOKEN_MESSAGE,
+ * tryRefreshAccessToken) for the full reasoning, not repeated here.
  */
 export async function apiFetchForm<T>(
   path: string,
   init: RequestInit & { body: FormData }
 ): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    cache: "no-store",
-  });
+  const headers: HeadersInit = { ...init.headers };
 
-  const body = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
+  const doFetch = (h: HeadersInit) =>
+    fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers: h,
+      cache: "no-store",
+    });
+
+  let res = await doFetch(headers);
+  let body = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
+
+  if (
+    res.status === 401 &&
+    body?.message === EXPIRED_ACCESS_TOKEN_MESSAGE &&
+    hasAuthorizationHeader(headers)
+  ) {
+    const newAccessToken = await tryRefreshAccessToken();
+    if (newAccessToken) {
+      res = await doFetch(withAuthorization(headers, newAccessToken));
+      body = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
+    }
+  }
 
   if (!res.ok || !body?.success) {
     throw new ApiError(
@@ -1668,6 +1833,49 @@ export async function updateEmployeeGroup(
 export async function deleteEmployeeGroup(token: string, id: string): Promise<null> {
   return apiFetch<null>(`/employee-groups/${id}`, {
     method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// --- Sessions (self-service "logged-in devices" management, two-token
+// auth overhaul, risk R17) — mirrors
+// apis/src/modules/session/session.service.ts's SessionSummary. Always
+// scoped to the calling employee's own sessions server-side (IDOR-checked
+// on revoke) — there is no companyId/X-Company-Id concept here at all,
+// unlike almost everything else in this file, since a session belongs to an
+// Employee identity, not a per-company membership.
+
+export interface SessionSummary {
+  id: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+  lastUsedAt: string;
+  // The session that issued the access token used on *this* request — see
+  // session.service.ts's listMySessions/toSummary.
+  isCurrent: boolean;
+}
+
+export async function listMySessions(token: string): Promise<SessionSummary[]> {
+  return apiFetch<SessionSummary[]>("/sessions", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+/** Revokes one of the calling employee's own sessions ("log out that other device"). 403/404 from the API if it isn't theirs. */
+export async function revokeSession(token: string, id: string): Promise<null> {
+  return apiFetch<null>(`/sessions/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+/** "Log out everywhere else" — never touches the session making this call. */
+export async function revokeAllOtherSessions(
+  token: string
+): Promise<{ revokedCount: number }> {
+  return apiFetch<{ revokedCount: number }>("/sessions/revoke-all-others", {
+    method: "POST",
     headers: { Authorization: `Bearer ${token}` },
   });
 }

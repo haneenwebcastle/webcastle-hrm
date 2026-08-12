@@ -1,10 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { apiFetch, ApiError } from "@/lib/api"
-import { SESSION_COOKIE_NAME } from "@/lib/constants"
+import { clientMetaHeaders } from "@/lib/client-meta"
+import {
+  ACCESS_TOKEN_MAX_AGE_SECONDS,
+  REFRESH_COOKIE_NAME,
+  REFRESH_TOKEN_MAX_AGE_SECONDS,
+  SESSION_COOKIE_NAME,
+} from "@/lib/constants"
 import type { AuthProvider, RoleSummary } from "@/lib/session"
 
 interface RegisterResult {
-  token: string
+  accessToken: string
+  refreshToken: string
   user: {
     id: string
     email: string
@@ -43,16 +50,26 @@ export async function POST(request: NextRequest) {
   try {
     const result = await apiFetch<RegisterResult>("/auth/register", {
       method: "POST",
+      headers: clientMetaHeaders(request),
       body: JSON.stringify({ email: body.email, password: body.password, name: body.name }),
     })
 
     const response = NextResponse.json({ user: result.user })
-    response.cookies.set(SESSION_COOKIE_NAME, result.token, {
+    // Two-token model (risk R17) — see app/api/auth/login/route.ts's
+    // identical comment.
+    response.cookies.set(SESSION_COOKIE_NAME, result.accessToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 24,
+      maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS,
+    })
+    response.cookies.set(REFRESH_COOKIE_NAME, result.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: REFRESH_TOKEN_MAX_AGE_SECONDS,
     })
     return response
   } catch (error) {

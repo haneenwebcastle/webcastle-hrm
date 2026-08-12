@@ -1,10 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { apiFetch, ApiError } from "@/lib/api"
-import { SESSION_COOKIE_NAME } from "@/lib/constants"
+import { clientMetaHeaders } from "@/lib/client-meta"
+import {
+  ACCESS_TOKEN_MAX_AGE_SECONDS,
+  REFRESH_COOKIE_NAME,
+  REFRESH_TOKEN_MAX_AGE_SECONDS,
+  SESSION_COOKIE_NAME,
+} from "@/lib/constants"
 import type { AuthProvider, RoleSummary } from "@/lib/session"
 
 interface GoogleAuthResult {
-  token: string
+  accessToken: string
+  refreshToken: string
   user: {
     id: string
     email: string
@@ -40,19 +47,25 @@ export async function POST(request: NextRequest) {
   try {
     const result = await apiFetch<GoogleAuthResult>("/auth/google", {
       method: "POST",
+      headers: clientMetaHeaders(request),
       body: JSON.stringify({ idToken: body.idToken }),
     })
 
     const response = NextResponse.json({ user: result.user })
-    response.cookies.set(SESSION_COOKIE_NAME, result.token, {
+    // Two-token model (risk R17) — see login/route.ts's identical comment.
+    response.cookies.set(SESSION_COOKIE_NAME, result.accessToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      // Matches the API's default JWT_EXPIRES_IN (1d) closely enough for
-      // cookie garbage collection — the JWT's own `exp` claim is what the
-      // API actually enforces, this is just so the cookie doesn't outlive it.
-      maxAge: 60 * 60 * 24,
+      maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS,
+    })
+    response.cookies.set(REFRESH_COOKIE_NAME, result.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: REFRESH_TOKEN_MAX_AGE_SECONDS,
     })
     return response
   } catch (error) {
