@@ -9,6 +9,7 @@ import { checkInAction, checkOutAction } from "@/app/dashboard/attendance/action
 import { attendanceKeys, todayAttendanceQueryOptions } from "@/lib/queries/attendance"
 import { attendanceReasonOptionsQueryOptions } from "@/lib/queries/attendance-reasons"
 import { useActiveCompanyId } from "@/hooks/use-active-company-id"
+import { noMembershipAttendanceMessage } from "@/lib/attendance-errors"
 import { AttendanceStatusBadge } from "@/components/attendance-status-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -39,8 +40,10 @@ export function AttendanceCheckinWidget({ initialCompanyId }: { initialCompanyId
   const companyId = useActiveCompanyId(initialCompanyId)
   const [reasonId, setReasonId] = React.useState<string>(NO_REASON)
 
-  const { data: today, isPending } = useQuery(todayAttendanceQueryOptions(companyId))
+  const { data: today, isPending, isError, error } = useQuery(todayAttendanceQueryOptions(companyId))
   const { data: reasonOptions } = useQuery(attendanceReasonOptionsQueryOptions(companyId))
+
+  const noMembershipMessage = isError ? noMembershipAttendanceMessage(error) : null
 
   const invalidateAll = async () => {
     await queryClient.invalidateQueries({ queryKey: attendanceKeys.all })
@@ -88,68 +91,76 @@ export function AttendanceCheckinWidget({ initialCompanyId }: { initialCompanyId
   const isBusy = checkInMutation.isPending || checkOutMutation.isPending
 
   return (
-    <Card>
+    <Card size="sm" className="h-full">
       <CardHeader>
         <CardTitle>Today&apos;s Attendance</CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {isPending ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+      <CardContent className="flex flex-col gap-3">
+        {noMembershipMessage ? (
+          <p className="text-sm text-muted-foreground">{noMembershipMessage}</p>
+        ) : isError ? (
+          <p className="text-sm text-destructive">
+            Failed to load today&apos;s attendance: {error instanceof Error ? error.message : "Unknown error"}
+          </p>
         ) : (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              {today ? <AttendanceStatusBadge status={today.status} /> : (
-                <span className="text-sm text-muted-foreground">Not checked in yet</span>
+          <>
+            {isPending ? (
+              <p className="text-sm text-muted-foreground">Loading…</p>
+            ) : (
+              <div className="flex flex-col gap-1">
+                {today ? <AttendanceStatusBadge status={today.status} /> : (
+                  <span className="text-sm text-muted-foreground">Not checked in yet</span>
+                )}
+                <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                  <span>In: {formatTime(today?.checkInAt ?? null)}</span>
+                  <span>Out: {formatTime(today?.checkOutAt ?? null)}</span>
+                </div>
+              </div>
+            )}
+
+            {!isComplete && (
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-xs">Reason (optional)</Label>
+                <Select
+                  value={reasonId}
+                  onValueChange={(value) => setReasonId(value ?? NO_REASON)}
+                  items={[
+                    { label: "None", value: NO_REASON },
+                    ...(reasonOptions ?? []).map((r) => ({ label: r.name, value: r.id })),
+                  ]}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_REASON}>None</SelectItem>
+                    {(reasonOptions ?? []).map((r) => (
+                      <SelectItem key={r.id} value={r.id}>
+                        {r.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              {!isCheckedIn && !isComplete && (
+                <Button size="sm" onClick={() => void handleCheckIn()} disabled={isBusy}>
+                  <LogInIcon data-icon="inline-start" />
+                  Check In
+                </Button>
               )}
+              {isCheckedIn && (
+                <Button size="sm" onClick={() => void handleCheckOut()} disabled={isBusy} variant="outline">
+                  <LogOutIcon data-icon="inline-start" />
+                  Check Out
+                </Button>
+              )}
+              {isComplete && <p className="text-sm text-muted-foreground">Day complete.</p>}
             </div>
-            <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
-              <span>Checked in: {formatTime(today?.checkInAt ?? null)}</span>
-              <span>Checked out: {formatTime(today?.checkOutAt ?? null)}</span>
-            </div>
-          </div>
+          </>
         )}
-
-        {!isComplete && (
-          <div className="flex flex-col gap-3">
-            <Label>Reason (optional)</Label>
-            <Select
-              value={reasonId}
-              onValueChange={(value) => setReasonId(value ?? NO_REASON)}
-              items={[
-                { label: "None", value: NO_REASON },
-                ...(reasonOptions ?? []).map((r) => ({ label: r.name, value: r.id })),
-              ]}
-            >
-              <SelectTrigger className="w-full sm:w-64">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NO_REASON}>None</SelectItem>
-                {(reasonOptions ?? []).map((r) => (
-                  <SelectItem key={r.id} value={r.id}>
-                    {r.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
-
-        <div className="flex gap-2">
-          {!isCheckedIn && !isComplete && (
-            <Button onClick={() => void handleCheckIn()} disabled={isBusy}>
-              <LogInIcon data-icon="inline-start" />
-              Check In
-            </Button>
-          )}
-          {isCheckedIn && (
-            <Button onClick={() => void handleCheckOut()} disabled={isBusy} variant="outline">
-              <LogOutIcon data-icon="inline-start" />
-              Check Out
-            </Button>
-          )}
-          {isComplete && <p className="text-sm text-muted-foreground">Day complete.</p>}
-        </div>
       </CardContent>
     </Card>
   )

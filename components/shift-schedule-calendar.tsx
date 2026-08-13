@@ -56,7 +56,17 @@ export function ShiftScheduleCalendar({
               // distinction whatsoever (and the old inline " (off)" text
               // suffix was getting truncated away by `truncate` below before
               // it was ever visible — same root cause, two symptoms).
-              day.isWeeklyOff && "bg-muted/60",
+              //
+              // /60 read fine here because this grid renders inside a Sheet
+              // (ambient bg ~= --popover/--card, oklch 0.205 in dark mode),
+              // so blending the lighter --muted (0.269) at 60% only nudged
+              // the lightness up slightly. The plain Attendance page's
+              // calendar (attendance-calendar.tsx) sits directly on the
+              // page's --background (0.145) instead, where the identical
+              // class produced a much bigger, more visible jump — matching
+              // opacity here too so both calendars read the same regardless
+              // of what they're mounted on.
+              day.isWeeklyOff && "bg-muted/15",
               day.isException && "border-amber-400 dark:border-amber-600"
             )}
             title={day.source}

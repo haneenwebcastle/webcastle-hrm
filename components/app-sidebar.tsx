@@ -132,6 +132,12 @@ const NAV_GROUPS = [
     items: [
       { href: "/dashboard/attendance", label: "Attendance", icon: ClockIcon, permission: "attendance.view" },
       {
+        href: "/dashboard/employee-attendance",
+        label: "Employee Attendance",
+        icon: CalendarDaysIcon,
+        permission: "attendance.view",
+      },
+      {
         href: "/dashboard/attendance-reasons",
         label: "Attendance Reasons",
         icon: ClipboardListIcon,

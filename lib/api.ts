@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
+import { cache } from "react";
 import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  PERMISSION_ACTIONS,
   REFRESH_COOKIE_NAME,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
   SESSION_COOKIE_NAME,
@@ -46,6 +48,24 @@ export class ApiError extends Error {
 // token should just work."
 const EXPIRED_ACCESS_TOKEN_MESSAGE = "Token expired";
 
+// apis/src/middlewares/auth.middleware.ts also returns a 401 with this exact
+// message, but from a completely different branch than
+// EXPIRED_ACCESS_TOKEN_MESSAGE above: it fires when the request reached the
+// API with *no* `Authorization: Bearer ...` header at all (or an empty
+// token), not when a present-and-well-formed token was rejected as expired.
+// This wrapper always attaches a Bearer header when `hasAuthorizationHeader`
+// is true below, so in the normal case this message should never come back
+// here — but it's cheap and safe to retry once anyway: the retry calls
+// `tryRefreshAccessToken()`, which does its own fresh `cookies()` read
+// (independent of whatever headers this attempt built), so if the *original*
+// request's header value was somehow stale/dropped in flight (e.g. a cookie
+// that hadn't finished propagating from a concurrent middleware-driven
+// rotation — see tryRefreshAccessToken's concurrency note below), the retry
+// gets a genuinely fresh token and a real chance to succeed instead of
+// surfacing a raw "Authentication required" as a crashed error state for
+// what was actually a signed-in user.
+const NO_HEADER_AUTH_MESSAGE = "Authentication required";
+
 /**
  * One-shot silent refresh: exchanges the refresh token cookie for a new
  * access+refresh pair via POST /auth/refresh, and — when legally possible —
@@ -75,34 +95,42 @@ const EXPIRED_ACCESS_TOKEN_MESSAGE = "Token expired";
  * whatever slips past that (clock-skew edge cases, or a token that expired
  * in the few seconds between middleware running and the API call landing).
  *
- * Concurrency note (accepted, documented tradeoff — not fixed): if several
- * Server Actions/Components all hit an expired access token at once, each
- * calls this function independently with whatever refresh token cookie
- * value *that request* was invoked with. Only the first to reach the API
- * wins the rotation; the rest present a now-stale refresh token and get
- * "Invalid or expired refresh token" back — indistinguishable, by design on
- * the API side (see refreshTokens' doc comment there), from a genuinely
- * invalid token, so there's no reliable signal here to retry differently
- * for "raced with a concurrent refresh" vs. "actually invalid." A real fix
- * would need a distributed lock/mutex around refresh, which is overkill for
- * how rarely multiple requests land in the exact same sub-second window at
- * the 15-minute boundary — the practical impact is that the "losing"
- * request(s) surface a failure (retry the action, or get redirected to
- * /login if it was a page load) while the "winning" one already refreshed
- * the session successfully, so the user is never actually locked out, just
- * occasionally has to retry one click.
+ * Concurrency note — FIXED (previously an accepted tradeoff): several
+ * Server Actions/Components can hit an expired/missing-header access token
+ * at once (this is exactly what a real page — e.g. /dashboard/attendance —
+ * does: several client widgets each independently re-issue their own query
+ * as their own Server Action call after hydration). Each of those is a
+ * genuinely separate HTTP request into the Next.js server, so React's
+ * `cache()` — which only dedupes calls within one request's execution — does
+ * NOT help across them. Before this fix, each one independently spent the
+ * SAME still-current refresh token cookie against POST /auth/refresh; only
+ * the first to land won the API's rotation (see
+ * session.model.ts's rotateSession CAS doc comment), and every other
+ * concurrent caller got back "Invalid or expired refresh token", returned
+ * `null` here, and surfaced its ORIGINAL 401 (e.g. "Authentication
+ * required") as a raw, uncaught error — this was a real, frequently
+ * reproducing bug (not a rare edge case), not just a theoretical race.
+ *
+ * Fix: a process-wide (module-scope, NOT per-request) map of
+ * refresh-token-value -> in-flight refresh Promise. Next.js runs as a single
+ * long-lived Node.js process, so a plain module-level variable genuinely
+ * persists across separate incoming requests within that process (unlike
+ * React's `cache()`). Concurrent requests arriving before any of them has
+ * received the rotated Set-Cookie back are all still carrying the SAME old
+ * refresh token value in their own request's cookie jar, so they all key
+ * into the SAME map entry and share the one real `/auth/refresh` call
+ * instead of racing to spend it. Each caller still uses its own `cookies()`
+ * store to persist the (shared) result — that part must stay per-request,
+ * since `cookies()` is tied to the calling request's response.
  */
-async function tryRefreshAccessToken(): Promise<string | null> {
-  let store: Awaited<ReturnType<typeof cookies>>;
-  let refreshToken: string | undefined;
-  try {
-    store = await cookies();
-    refreshToken = store.get(REFRESH_COOKIE_NAME)?.value;
-  } catch {
-    return null;
-  }
-  if (!refreshToken) return null;
+const inFlightRefreshes = new Map<
+  string,
+  Promise<{ accessToken: string; refreshToken: string } | null>
+>();
 
+async function performRefresh(
+  refreshToken: string
+): Promise<{ accessToken: string; refreshToken: string } | null> {
   try {
     const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
       method: "POST",
@@ -115,34 +143,72 @@ async function tryRefreshAccessToken(): Promise<string | null> {
       | null;
 
     if (!res.ok || !body?.success || !body.data) return null;
-
-    const { accessToken, refreshToken: newRefreshToken } = body.data;
-
-    try {
-      store.set(SESSION_COOKIE_NAME, accessToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-        maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS,
-      });
-      store.set(REFRESH_COOKIE_NAME, newRefreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-        maxAge: REFRESH_TOKEN_MAX_AGE_SECONDS,
-      });
-    } catch {
-      // Called from a Server Component render — see this function's doc
-      // comment above. Fine: this request's retry still gets to use
-      // `accessToken` below, it just won't persist past this one request.
-    }
-
-    return accessToken;
+    return body.data;
   } catch {
     return null;
   }
+}
+
+async function tryRefreshAccessTokenUncached(): Promise<string | null> {
+  let store: Awaited<ReturnType<typeof cookies>>;
+  let refreshToken: string | undefined;
+  try {
+    store = await cookies();
+    refreshToken = store.get(REFRESH_COOKIE_NAME)?.value;
+  } catch {
+    return null;
+  }
+  if (!refreshToken) return null;
+
+  // Share one in-flight `/auth/refresh` call across every concurrent request
+  // presenting this same (not-yet-rotated) refresh token — see doc comment
+  // above. `.finally` clears the entry once settled so the NEXT genuine
+  // refresh (e.g. 15 minutes later) starts a fresh call rather than reusing
+  // a stale resolved/rejected promise forever.
+  let promise = inFlightRefreshes.get(refreshToken);
+  if (!promise) {
+    promise = performRefresh(refreshToken).finally(() => {
+      inFlightRefreshes.delete(refreshToken as string);
+    });
+    inFlightRefreshes.set(refreshToken, promise);
+  }
+
+  const result = await promise;
+  if (!result) return null;
+
+  const { accessToken, refreshToken: newRefreshToken } = result;
+
+  try {
+    store.set(SESSION_COOKIE_NAME, accessToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS,
+    });
+    store.set(REFRESH_COOKIE_NAME, newRefreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: REFRESH_TOKEN_MAX_AGE_SECONDS,
+    });
+  } catch {
+    // Called from a Server Component render — see this function's doc
+    // comment above. Fine: this request's retry still gets to use
+    // `accessToken` below, it just won't persist past this one request.
+  }
+
+  return accessToken;
+}
+
+// Kept as a thin per-request memoization layer on top of the cross-request
+// map above — harmless (a single request calling this twice still shares one
+// promise), just no longer the mechanism doing the real dedup work.
+const tryRefreshAccessToken = cache(tryRefreshAccessTokenUncached);
+
+function isRetryableAuthFailureMessage(message: string | undefined): boolean {
+  return message === EXPIRED_ACCESS_TOKEN_MESSAGE || message === NO_HEADER_AUTH_MESSAGE;
 }
 
 function hasAuthorizationHeader(headers: HeadersInit): boolean {
@@ -176,7 +242,7 @@ export async function apiFetch<T>(
 
   if (
     res.status === 401 &&
-    body?.message === EXPIRED_ACCESS_TOKEN_MESSAGE &&
+    isRetryableAuthFailureMessage(body?.message) &&
     hasAuthorizationHeader(headers)
   ) {
     const newAccessToken = await tryRefreshAccessToken();
@@ -222,7 +288,7 @@ export async function apiFetchForm<T>(
 
   if (
     res.status === 401 &&
-    body?.message === EXPIRED_ACCESS_TOKEN_MESSAGE &&
+    isRetryableAuthFailureMessage(body?.message) &&
     hasAuthorizationHeader(headers)
   ) {
     const newAccessToken = await tryRefreshAccessToken();
@@ -760,23 +826,6 @@ export async function deleteJobRole(
 }
 
 // --- Permissions ---
-
-// Mirrors apis/src/modules/permission/module-registry.ts's PERMISSION_ACTIONS
-// — keep in sync if that list changes.
-export const PERMISSION_ACTIONS = [
-  "view",
-  "create",
-  "edit",
-  "delete",
-  "export",
-  "import",
-  "approve",
-  "reject",
-  "assign",
-  "manage",
-  "restore",
-  "adjust",
-] as const;
 
 export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
 
@@ -3067,6 +3116,8 @@ export interface AttendanceMonthlySummary {
   halfDays: number;
   absentDays: number;
   onLeaveDays: number;
+  /** Loss of Pay days (e.g. sandwich-leave) — deliberately separate from absentDays, see attendance-summary.mongoose.ts. 0 unless the company has the sandwich-leave policy enabled. */
+  lopDays: number;
   lateCount: number;
   earlyOutCount: number;
   totalWorkedMinutes: number;
@@ -3140,6 +3191,69 @@ export async function getAttendanceMonthlySummary(
   if (params.membershipId) query.set("membershipId", params.membershipId);
   return apiFetch<AttendanceMonthlySummary>(`/attendance/summary?${query.toString()}`, {
     headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+// --- Attendance Calendar (Phase 7 attendance calendar) ---
+
+// Broader than `AttendanceStatus` above — the calendar view surfaces a few
+// states (lop/weekly_off/holiday/future/no_shift) that the plain
+// check-in/list/regularization flows never need to represent. Kept as its
+// own type instead of widening `AttendanceStatus` so every existing switch/
+// map keyed on that narrower enum (regularization, list, summary) doesn't
+// need to grow cases it can never actually see.
+export type AttendanceCalendarStatus =
+  | "present"
+  | "half_day"
+  | "absent"
+  | "on_leave"
+  | "lop"
+  | "weekly_off"
+  | "holiday"
+  | "future"
+  | "no_shift";
+
+export interface AttendanceCalendarEntry {
+  date: string;
+  status: AttendanceCalendarStatus;
+  leaveTypeName?: string;
+  checkIn?: string;
+  checkOut?: string;
+  workedMinutes?: number;
+  isLate?: boolean;
+  isEarlyOut?: boolean;
+  isSandwichLop?: boolean;
+  isManualOverride?: boolean;
+}
+
+export async function getAttendanceCalendar(
+  token: string,
+  params: { membershipId?: string; companyId?: string; yearMonth: string }
+): Promise<AttendanceCalendarEntry[]> {
+  const query = new URLSearchParams();
+  query.set("yearMonth", params.yearMonth);
+  if (params.membershipId) query.set("membershipId", params.membershipId);
+  return apiFetch<AttendanceCalendarEntry[]>(`/attendance/calendar?${query.toString()}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+// Subset of AttendanceCalendarStatus an HR override can set — the
+// server-computed/read-only states (weekly_off/holiday/future/no_shift)
+// aren't valid override targets (see attendance.schema.ts's
+// overrideAttendanceStatusSchema).
+export type AttendanceOverrideStatus = "present" | "half_day" | "absent" | "on_leave" | "lop";
+
+export async function overrideAttendanceStatus(
+  token: string,
+  membershipId: string,
+  date: string,
+  data: { companyId?: string; status: AttendanceOverrideStatus; note: string }
+): Promise<Attendance> {
+  return apiFetch<Attendance>(`/attendance/${membershipId}/${date}/override`, {
+    method: "PATCH",
+    body: JSON.stringify({ status: data.status, note: data.note }),
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(data.companyId) },
   });
 }
 

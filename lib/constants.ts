@@ -34,3 +34,18 @@ export const REFRESH_TOKEN_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 // (see apis/sahayi-api's `authenticate` middleware); a forged or expired
 // cookie value still gets rejected there.
 export const PROTECTED_PATH_PREFIXES = ["/dashboard"];
+
+export const PERMISSION_ACTIONS = [
+  "view",
+  "create",
+  "edit",
+  "delete",
+  "export",
+  "import",
+  "approve",
+  "reject",
+  "assign",
+  "manage",
+  "restore",
+  "adjust",
+] as const;

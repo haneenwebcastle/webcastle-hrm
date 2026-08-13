@@ -6,13 +6,17 @@ import {
   checkIn,
   checkOut,
   decideRegularizationRequest,
+  getAttendanceCalendar,
   getAttendanceMonthlySummary,
   getTodayAttendance,
   listAttendance,
   listRegularizationRequests,
+  overrideAttendanceStatus,
   submitRegularizationRequest,
   type Attendance,
+  type AttendanceCalendarEntry,
   type AttendanceMonthlySummary,
+  type AttendanceOverrideStatus,
   type AttendanceRegularization,
   type AttendanceRegularizationStatus,
   type AttendanceStatus,
@@ -21,13 +25,44 @@ import {
   type TodayAttendance,
 } from "@/lib/api"
 import { getSessionToken } from "@/lib/session"
+import { isNoMembershipAttendanceApiMessage } from "@/lib/attendance-errors"
 
 // --- Attendance queries ---
 
-export async function getTodayAttendanceQuery(companyId?: string): Promise<TodayAttendance | null> {
+// Returned instead of throwing when the backend's "no CompanyMembership in
+// this company" case fires (a Super Admin viewing/acting on a company they
+// don't personally belong to — attendance.service.ts's requireOwnMembership
+// / getAttendanceCalendar's self-view branch). This is an entirely expected,
+// non-error state, but a "use server" function that *throws* gets its
+// exception logged by Next.js to the terminal regardless of whether the
+// caller later catches the resulting rejection — so surfacing it as an error
+// at all (even one destined to be caught gracefully by a widget) means every
+// Super-Admin company-switch onto a company they don't belong to spams the
+// server log. Catching here and returning this sentinel instead means the
+// Server Action itself never throws; lib/queries/attendance.ts's queryFn
+// wrappers unwrap the sentinel and re-throw a plain `Error` on the
+// client/query side instead — a throw inside an ordinary (non-"use server")
+// function, which TanStack Query already handles via its normal error state
+// without Next.js's Server-Action-specific console logging kicking in.
+export interface NoMembershipResult {
+  noMembership: true
+}
+
+function isNoMembershipApiError(error: unknown): boolean {
+  return error instanceof ApiError && isNoMembershipAttendanceApiMessage(error.message)
+}
+
+export async function getTodayAttendanceQuery(
+  companyId?: string
+): Promise<TodayAttendance | null | NoMembershipResult> {
   const token = await getSessionToken()
   if (!token) throw new Error("Not signed in")
-  return getTodayAttendance(token, companyId)
+  try {
+    return await getTodayAttendance(token, companyId)
+  } catch (error) {
+    if (isNoMembershipApiError(error)) return { noMembership: true }
+    throw error
+  }
 }
 
 export async function listAttendanceQuery(params: {
@@ -48,10 +83,30 @@ export async function getAttendanceMonthlySummaryQuery(params: {
   companyId?: string
   membershipId?: string
   yearMonth: string
-}): Promise<AttendanceMonthlySummary> {
+}): Promise<AttendanceMonthlySummary | NoMembershipResult> {
   const token = await getSessionToken()
   if (!token) throw new Error("Not signed in")
-  return getAttendanceMonthlySummary(token, params)
+  try {
+    return await getAttendanceMonthlySummary(token, params)
+  } catch (error) {
+    if (isNoMembershipApiError(error)) return { noMembership: true }
+    throw error
+  }
+}
+
+export async function getAttendanceCalendarQuery(params: {
+  companyId?: string
+  membershipId?: string
+  yearMonth: string
+}): Promise<AttendanceCalendarEntry[] | NoMembershipResult> {
+  const token = await getSessionToken()
+  if (!token) throw new Error("Not signed in")
+  try {
+    return await getAttendanceCalendar(token, params)
+  } catch (error) {
+    if (isNoMembershipApiError(error)) return { noMembership: true }
+    throw error
+  }
 }
 
 // --- Attendance mutations ---
@@ -89,6 +144,30 @@ export async function checkOutAction(
   } catch (error) {
     return {
       error: error instanceof ApiError ? error.message : "Failed to check out",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
+export type AttendanceOverrideActionResult =
+  | { success: true; attendance: Attendance }
+  | { error: string; statusCode?: number }
+
+export async function overrideAttendanceStatusAction(
+  membershipId: string,
+  date: string,
+  data: { companyId?: string; status: AttendanceOverrideStatus; note: string }
+): Promise<AttendanceOverrideActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+  try {
+    const attendance = await overrideAttendanceStatus(token, membershipId, date, data)
+    revalidatePath("/dashboard/attendance")
+    revalidatePath("/dashboard/employee-attendance")
+    return { success: true, attendance }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to override attendance status",
       statusCode: error instanceof ApiError ? error.statusCode : undefined,
     }
   }

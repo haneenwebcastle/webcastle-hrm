@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import {
   flexRender,
   getCoreRowModel,
@@ -58,10 +58,13 @@ export function AttendanceTable({ initialCompanyId, canExport }: AttendanceTable
   const { from, to } = monthRange(month)
   const listParams = { companyId, from, to, page, limit: 20 }
 
-  const { data, isPending, isFetching, isError, error } = useQuery({
-    ...attendanceListQueryOptions(listParams),
-    placeholderData: keepPreviousData,
-  })
+  // placeholderData's sameScope guard now lives in attendanceListQueryOptions
+  // itself (lib/queries/attendance.ts) — no override needed here. A bare
+  // `placeholderData: keepPreviousData` at this call site used to shadow
+  // that guard entirely (an object spread's own later key always wins),
+  // which meant switching companies could still flash the OLD company's
+  // rows here while the new company's request was in flight.
+  const { data, isPending, isFetching, isError, error } = useQuery(attendanceListQueryOptions(listParams))
 
   const changeMonth = (delta: number) => {
     setMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1))
