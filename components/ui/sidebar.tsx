@@ -375,19 +375,20 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-sidebar="content"
       className={cn(
         // Found the actual cause of the chevron misalignment here, not in
-        // app-sidebar.tsx: "no-scrollbar" isn't a real Tailwind utility —
-        // there's no such class in Tailwind v4 and nothing defining it in
-        // this project's CSS, so it was a no-op. Whenever the group list
-        // overflows vertically (which it does with 7 groups), the browser
-        // was rendering a REAL scrollbar and reserving its width (~15px),
-        // shrinking SidebarContent's available width on the right. SidebarHeader
-        // never scrolls, so the switcher's chevron never lost that width —
-        // meaning every group row's right edge (and thus its chevron) was
-        // genuinely ~15px narrower than the header's, independent of any
-        // padding/margin math on the row itself. These are the actual
-        // cross-browser rules to hide the scrollbar's visual thumb while
-        // keeping scroll functionality, so overflow no longer steals width.
-        "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto [--radius:var(--radius-xl)] group-data-[collapsible=icon]:overflow-hidden",
+        // app-sidebar.tsx: whenever the group list overflows vertically
+        // (which it does with 7+ groups), the browser reserves width for the
+        // scrollbar (~15px default), shrinking SidebarContent's available
+        // width on the right. SidebarHeader never scrolls, so the switcher's
+        // chevron never lost that width — meaning every group row's right
+        // edge (and thus its chevron) was genuinely narrower than the
+        // header's. `scrollbar-gutter:stable` reserves that space
+        // permanently (scrolling or not), so nothing shifts when the list
+        // grows past the fold — a robust fix that survives a styled,
+        // *visible* scrollbar too, unlike the old approach of just hiding it
+        // outright. The thin themed thumb/track below (sidebar-border on
+        // hover-highlighted sidebar-accent-foreground) matches the sidebar's
+        // own palette instead of the browser's default scrollbar chrome.
+        "[scrollbar-gutter:stable] [scrollbar-width:thin] [scrollbar-color:var(--sidebar-border)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-sidebar-border [&::-webkit-scrollbar-thumb:hover]:bg-sidebar-accent-foreground/30 flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto [--radius:var(--radius-xl)] group-data-[collapsible=icon]:overflow-hidden",
         className
       )}
       {...props}

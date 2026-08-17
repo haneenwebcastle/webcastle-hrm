@@ -69,7 +69,7 @@ export async function submitLeaveApplicationAction(
 // decideRegularizationRequestAction in dashboard/attendance/actions.ts.
 export async function decideLeaveApplicationAction(
   id: string,
-  data: { decision: "approved" | "rejected"; note?: string }
+  data: { decision: "approved" | "rejected"; note?: string; overrideMonthlyCap?: boolean }
 ): Promise<LeaveApplicationActionResult> {
   const token = await getSessionToken()
   if (!token) return { error: "Not signed in" }

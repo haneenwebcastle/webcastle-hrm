@@ -67,11 +67,19 @@ export function ShiftScheduleCalendar({
               // opacity here too so both calendars read the same regardless
               // of what they're mounted on.
               day.isWeeklyOff && "bg-muted/15",
-              day.isException && "border-amber-400 dark:border-amber-600"
+              day.isException && "border-amber-400 dark:border-amber-600",
+              // Holiday takes precedence visually (same as attendance-calendar's
+              // "holiday wins the tie with weekly_off" rule) — a distinct
+              // emerald border/tint so it's never confused with the amber
+              // "Off"/exception styling above.
+              day.isHoliday && "border-emerald-400 bg-emerald-500/10 dark:border-emerald-600 dark:bg-emerald-500/15"
             )}
-            title={day.source}
+            title={day.isHoliday ? `${day.holidayName} (holiday)` : day.source}
           >
             <span className="font-medium">{dayNumber}</span>
+            {day.isHoliday && (
+              <span className="truncate text-emerald-600 dark:text-emerald-400">{day.holidayName}</span>
+            )}
             {day.shiftName ? (
               <>
                 <span className="truncate text-muted-foreground">{day.shiftName}</span>
@@ -81,9 +89,9 @@ export function ShiftScheduleCalendar({
               </>
             ) : day.isWeeklyOff || day.isException ? (
               <span className="text-muted-foreground">Off</span>
-            ) : (
+            ) : !day.isHoliday ? (
               <span className="text-muted-foreground">—</span>
-            )}
+            ) : null}
           </div>
         )
       })}

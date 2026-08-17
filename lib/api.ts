@@ -2605,6 +2605,11 @@ export interface DerivedScheduleDay {
   isWeeklyOff: boolean;
   isException: boolean;
   source: ScheduleDaySource;
+  // Company/department holiday overlay — see apis's schedule.service.ts's
+  // identical fields. Informational only; doesn't change shiftId/source.
+  isHoliday: boolean;
+  holidayName: string | null;
+  isOptionalHoliday: boolean;
 }
 
 export async function getEmployeeSchedule(
@@ -2903,6 +2908,15 @@ export interface ApprovalRequestEntry {
     endDate: string;
     dayPortion: "full" | "half";
     totalDays: number;
+    // Which leave type this is (Casual/Sick/etc.) — see
+    // apis's approval.controller.ts's enrichWithLeaveDates.
+    leaveTypeName: string;
+    // Whether this leave application would exceed its leave type's monthly
+    // usage cap — see apis's approval.controller.ts's enrichWithLeaveDates.
+    // Approving it requires overrideMonthlyCap: true (see
+    // decideLeaveApplication in lib/api.ts).
+    exceedsMonthlyCap: boolean;
+    monthlyCapExceededByDays: number;
   } | null;
 }
 
@@ -3355,6 +3369,10 @@ export interface LeaveType {
   accrualAmountPerPeriod: number;
   annualEntitlement: number;
   carryForwardCap: number;
+  // Max days of this leave type that can actually be taken within any single
+  // calendar month, independent of accrued/carried-forward balance — 0 = no
+  // cap. See apis's leave-type.mongoose.ts's identical field comment.
+  monthlyUsageCap: number;
   allowEncashment: boolean;
   maxEncashmentDays: number | null;
   genderEligibility: LeaveGenderEligibility;
@@ -3387,6 +3405,7 @@ export interface LeaveTypeFormData {
   accrualAmountPerPeriod?: number;
   annualEntitlement?: number;
   carryForwardCap?: number;
+  monthlyUsageCap?: number;
   allowEncashment?: boolean;
   maxEncashmentDays?: number | null;
   genderEligibility?: LeaveGenderEligibility;
@@ -3652,6 +3671,21 @@ export async function listHolidays(
   });
 }
 
+/**
+ * Self-scoped — resolves the caller's own department calendar (or company
+ * Default) server-side, no calendarId picker needed. companyId is still
+ * required for a Super Admin actor (same convention as getLeaveBalances)
+ * since their active company comes from the header, not their own
+ * membership — a regular employee's own membership already fixes their
+ * company, so it's a no-op for them either way.
+ */
+export async function getMyHolidays(token: string, year?: number, companyId?: string): Promise<Holiday[]> {
+  const qs = year ? `?year=${year}` : "";
+  return apiFetch<Holiday[]>(`/holidays/mine${qs}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
 export async function createHoliday(
   token: string,
   data: { holidayCalendarId: string; name: string; date: string; isOptional?: boolean },
@@ -3815,6 +3849,14 @@ export interface LeaveApplication {
   approvalRequestId: string | null;
   decidedAt: string | null;
   cancelledAt: string | null;
+  // Whether this application, at submission time, would push some month it
+  // spans past its leave type's monthlyUsageCap — see apis's
+  // leave-application.mongoose.ts's identical field comment. Approving one
+  // requires passing overrideMonthlyCap: true to decideLeaveApplication.
+  exceedsMonthlyCap: boolean;
+  // How many days over the cap, for display (e.g. "exceeds by 1 day") — 0
+  // when exceedsMonthlyCap is false.
+  monthlyCapExceededByDays: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -3880,7 +3922,11 @@ export async function getLeaveApplication(token: string, id: string): Promise<Le
 export async function decideLeaveApplication(
   token: string,
   id: string,
-  data: { decision: "approved" | "rejected"; note?: string }
+  // overrideMonthlyCap must be explicitly true to approve an application
+  // flagged exceedsMonthlyCap — see apis's decideLeaveApplication's identical
+  // requirement. Not needed to reject, and harmless to omit for anything not
+  // flagged.
+  data: { decision: "approved" | "rejected"; note?: string; overrideMonthlyCap?: boolean }
 ): Promise<LeaveApplication> {
   return apiFetch<LeaveApplication>(`/leave-applications/${id}/decide`, {
     method: "PATCH",
@@ -3909,19 +3955,28 @@ export interface TeamLeaveCalendarEntry {
   totalDays: number;
 }
 
+export interface TeamLeaveCalendarResult {
+  departmentId: string;
+  // Resolved server-side even when entries is empty, so the UI can always
+  // say "you're viewing X's calendar" — see apis's
+  // leave-application.service.ts's TeamLeaveCalendarResult.
+  departmentName: string;
+  entries: TeamLeaveCalendarEntry[];
+}
+
 // Omitting departmentId asks for the caller's own department (self-service,
 // no permission needed — see apis's leave-application.service.ts's
 // getTeamLeaveCalendar); a different one requires "leave.view" server-side.
 export async function getTeamLeaveCalendar(
   token: string,
   params: { departmentId?: string; month?: number; year?: number; companyId?: string } = {}
-): Promise<TeamLeaveCalendarEntry[]> {
+): Promise<TeamLeaveCalendarResult> {
   const query = new URLSearchParams();
   if (params.departmentId) query.set("departmentId", params.departmentId);
   if (params.month) query.set("month", String(params.month));
   if (params.year) query.set("year", String(params.year));
   const qs = query.toString();
-  return apiFetch<TeamLeaveCalendarEntry[]>(`/leave-applications/team-calendar${qs ? `?${qs}` : ""}`, {
+  return apiFetch<TeamLeaveCalendarResult>(`/leave-applications/team-calendar${qs ? `?${qs}` : ""}`, {
     headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
   });
 }

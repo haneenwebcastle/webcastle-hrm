@@ -4,10 +4,11 @@ import * as React from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { LeaveDayPortion } from "@/lib/api"
+import type { LeaveBalance, LeaveDayPortion, LeaveType } from "@/lib/api"
 import { submitLeaveApplicationAction } from "@/app/dashboard/leave-applications/actions"
 import { leaveApplicationKeys } from "@/lib/queries/leave-applications"
 import { leaveLedgerKeys } from "@/lib/queries/leave-ledger"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -31,7 +32,8 @@ import {
 
 interface LeaveApplicationFormDialogProps {
   companyId?: string
-  leaveTypeOptions: { id: string; name: string; code?: string }[]
+  leaveTypes: LeaveType[]
+  balances: LeaveBalance[]
   onOpenChange: (open: boolean) => void
 }
 
@@ -40,13 +42,92 @@ const DAY_PORTION_OPTIONS: { label: string; value: LeaveDayPortion }[] = [
   { label: "Half day", value: "half" },
 ]
 
+const UNIT_LABEL: Record<LeaveType["unitGranularity"], string> = {
+  full_day: "Full day",
+  half_day: "Half day",
+  hourly: "Hourly",
+}
+
+/**
+ * One selectable "plan card" in the Leave Type picker below — same visual
+ * language as the toggle-button selected state elsewhere in this app
+ * (border-primary + a subtle primary tint when active), just built as a
+ * full Card instead of a single line, since the whole point is to surface
+ * the balance/cap/paid info an employee needs to decide between types
+ * instead of hiding it behind a plain dropdown they'd have to look up
+ * elsewhere first.
+ */
+function LeaveTypeCard({
+  leaveType,
+  balance,
+  selected,
+  onSelect,
+}: {
+  leaveType: LeaveType
+  balance: number | null
+  selected: boolean
+  onSelect: () => void
+}) {
+  // No balance row at all (untracked type — no accrual/entitlement ever
+  // configured, e.g. Unpaid Leave) reads as "not tracked," not "0
+  // available" — those mean very different things to an employee deciding
+  // whether they can apply.
+  const isUntracked = leaveType.accrualFrequency === "none" && leaveType.annualEntitlement === 0
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className={cn(
+        "flex flex-col gap-2 rounded-lg border p-3 text-left transition-colors",
+        selected
+          ? "border-primary bg-primary/5 ring-1 ring-primary"
+          : "border-border hover:bg-muted/50"
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium">{leaveType.name}</span>
+        {leaveType.code && (
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+            {leaveType.code}
+          </span>
+        )}
+      </div>
+      <div>
+        <span className="text-2xl font-semibold tabular-nums">
+          {isUntracked ? "—" : balance ?? 0}
+        </span>
+        <span className="ml-1 text-xs text-muted-foreground">
+          {isUntracked ? "not balance-tracked" : "day(s) available"}
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-1 text-[11px] text-muted-foreground">
+        <span className="rounded-full border px-2 py-0.5">{leaveType.isPaid ? "Paid" : "Unpaid"}</span>
+        <span className="rounded-full border px-2 py-0.5">{UNIT_LABEL[leaveType.unitGranularity]}</span>
+        {leaveType.monthlyUsageCap > 0 && (
+          <span className="rounded-full border px-2 py-0.5">Max {leaveType.monthlyUsageCap}/month</span>
+        )}
+        {!leaveType.requiresApproval && (
+          <span className="rounded-full border px-2 py-0.5">Auto-approved</span>
+        )}
+      </div>
+    </button>
+  )
+}
+
 export function LeaveApplicationFormDialog({
   companyId,
-  leaveTypeOptions,
+  leaveTypes,
+  balances,
   onOpenChange,
 }: LeaveApplicationFormDialogProps) {
   const queryClient = useQueryClient()
-  const [leaveTypeId, setLeaveTypeId] = React.useState(leaveTypeOptions[0]?.id ?? "")
+  const [leaveTypeId, setLeaveTypeId] = React.useState(leaveTypes[0]?.id ?? "")
+  const balanceByTypeId = React.useMemo(
+    () => new Map(balances.map((b) => [b.leaveTypeId, b.balance])),
+    [balances]
+  )
   const [startDate, setStartDate] = React.useState("")
   const [endDate, setEndDate] = React.useState("")
   const [dayPortion, setDayPortion] = React.useState<LeaveDayPortion>("full")
@@ -114,7 +195,7 @@ export function LeaveApplicationFormDialog({
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Apply for Leave</DialogTitle>
           <DialogDescription>
@@ -128,18 +209,21 @@ export function LeaveApplicationFormDialog({
         >
           <div className="flex flex-col gap-3">
             <Label>Leave Type</Label>
-            <Select value={leaveTypeId} onValueChange={setLeaveTypeId} items={leaveTypeOptions.map((lt) => ({ label: lt.name, value: lt.id }))}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select a leave type" />
-              </SelectTrigger>
-              <SelectContent>
-                {leaveTypeOptions.map((lt) => (
-                  <SelectItem key={lt.id} value={lt.id}>
-                    {lt.name}
-                  </SelectItem>
+            {leaveTypes.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No active leave types are configured for this company.</p>
+            ) : (
+              <div role="radiogroup" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {leaveTypes.map((lt) => (
+                  <LeaveTypeCard
+                    key={lt.id}
+                    leaveType={lt}
+                    balance={balanceByTypeId.get(lt.id) ?? null}
+                    selected={leaveTypeId === lt.id}
+                    onSelect={() => setLeaveTypeId(lt.id)}
+                  />
                 ))}
-              </SelectContent>
-            </Select>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-3">

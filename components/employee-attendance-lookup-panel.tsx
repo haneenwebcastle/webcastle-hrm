@@ -31,7 +31,7 @@ interface EmployeeAttendanceLookupPanelProps {
  * selected yet" starting state and server-searched-combobox rationale as
  * leave-ledger-panel.tsx (this needs to scale to a company with hundreds/
  * thousands of employees, so it doesn't load every membership up front).
- * Gated on "attendance.view" at the page level — see
+ * Gated on "attendance.view_all" at the page level — see
  * app/dashboard/employee-attendance/page.tsx.
  */
 export function EmployeeAttendanceLookupPanel({

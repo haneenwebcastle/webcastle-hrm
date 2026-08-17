@@ -63,7 +63,7 @@ export default async function DashboardLayout({
             // SidebarProvider (its own `style` prop spreads `...style`
             // last), so it's the one that actually needs editing to change
             // the rendered width.
-            "--sidebar-width": "calc(var(--spacing) * 62)",
+            "--sidebar-width": "calc(var(--spacing) * 70)",
             "--header-height": "calc(var(--spacing) * 12)",
           } as React.CSSProperties
         }

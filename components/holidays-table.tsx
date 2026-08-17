@@ -3,52 +3,86 @@
 import * as React from "react"
 import Link from "next/link"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import {
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type ColumnDef,
-} from "@tanstack/react-table"
 import { toast } from "sonner"
-import { ArrowLeftIcon, EllipsisVerticalIcon, PlusIcon } from "lucide-react"
+import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon, PencilIcon, PlusIcon, TrashIcon } from "lucide-react"
 
 import type { Holiday } from "@/lib/api"
 import { deleteHolidayAction } from "@/app/dashboard/holiday-calendars/actions"
 import { holidayKeys, holidaysListQueryOptions } from "@/lib/queries/holidays"
+import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { useConfirm } from "@/components/providers/confirm-provider"
+import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { HolidayFormDialog } from "@/components/holiday-form-dialog"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+
+const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+const MONTH_LABELS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+]
+
+function yearMonthLabel(year: number, month: number): string {
+  return `${MONTH_LABELS[month]} ${year}`
+}
+
+function dateKey(year: number, month: number, day: number): string {
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+}
+
+function formatDateLabel(dateStr: string): string {
+  return new Date(`${dateStr}T00:00:00`).toLocaleDateString(undefined, {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  })
+}
 
 interface HolidaysTableProps {
   holidayCalendarId: string
+  /** Cookie-derived initial value only — see attendance-calendar.tsx's identical prop for why the live, switcher-reactive companyId is resolved via useActiveCompanyId instead of trusting a static prop. */
+  initialCompanyId?: string
   canCreate: boolean
   canEdit: boolean
   canDelete: boolean
 }
 
-export function HolidaysTable({ holidayCalendarId, canCreate, canEdit, canDelete }: HolidaysTableProps) {
+/**
+ * Month-grid calendar for one holiday calendar's dated entries — same
+ * visual language as attendance-calendar.tsx (bordered min-h-16 cells, day
+ * number + stacked small text, chevron month nav, click-a-day dialog) so
+ * this reads consistently with the rest of the app instead of introducing a
+ * third distinct "how we show a month of dates" pattern. Replaces the old
+ * plain table: a calendar makes gaps/clusters (e.g. a run of holidays
+ * around a festival) visible at a glance, which a flat list of rows never
+ * did.
+ *
+ * Fetches the WHOLE calendar's holidays once (same page:1/limit:100 as the
+ * table version this replaced — a holiday calendar rarely exceeds ~100
+ * entries/year) rather than re-querying per displayed month, so navigating
+ * between months is instant with no extra round trip.
+ */
+export function HolidaysTable({ holidayCalendarId, initialCompanyId, canCreate, canEdit, canDelete }: HolidaysTableProps) {
+  const companyId = useActiveCompanyId(initialCompanyId)
   const queryClient = useQueryClient()
   const confirm = useConfirm()
-  const [dialogState, setDialogState] = React.useState<
-    { mode: "create" } | { mode: "edit"; holiday: Holiday } | null
+  const now = new Date()
+  const [year, setYear] = React.useState(now.getFullYear())
+  const [month, setMonth] = React.useState(now.getMonth()) // 0-indexed
+  const [selectedDate, setSelectedDate] = React.useState<string | null>(null)
+  const [formDialog, setFormDialog] = React.useState<
+    { mode: "create"; date: string } | { mode: "edit"; holiday: Holiday } | null
   >(null)
 
-  const listParams = { holidayCalendarId, page: 1, limit: 100 }
+  // companyId is required for a Super Admin actor (see attendance-calendar.tsx
+  // and its many siblings for the same "no companyId is required for a
+  // Super Admin" 400 this was fixed for) — this list was the one place in
+  // the holiday-calendars module that never threaded it through, which is
+  // exactly why GET /holidays 400ed here while the parent calendars list
+  // worked fine.
+  const listParams = { holidayCalendarId, companyId, page: 1, limit: 100 }
   const { data, isPending, isError, error } = useQuery(holidaysListQueryOptions(listParams))
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: holidayKeys.all })
@@ -73,159 +107,216 @@ export function HolidaysTable({ holidayCalendarId, canCreate, canEdit, canDelete
       }
       toast.success(`${holiday.name} deleted`)
       await invalidate()
+      setSelectedDate(null)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [deleteMutation]
   )
 
-  const columns = React.useMemo<ColumnDef<Holiday>[]>(
-    () => [
-      {
-        accessorKey: "date",
-        header: "Date",
-        cell: ({ row }) => (
-          <span className="font-medium">
-            {new Date(row.original.date).toLocaleDateString(undefined, {
-              weekday: "short",
-              year: "numeric",
-              month: "short",
-              day: "numeric",
-            })}
-          </span>
-        ),
-      },
-      {
-        accessorKey: "name",
-        header: "Name",
-        cell: ({ row }) => (
-          <div className="flex items-center gap-2">
-            <span>{row.original.name}</span>
-            {row.original.isOptional && <Badge variant="outline">Optional</Badge>}
-            {!row.original.isActive && (
-              <Badge variant="outline" className="text-muted-foreground">
-                Inactive
-              </Badge>
-            )}
-          </div>
-        ),
-      },
-      {
-        id: "actions",
-        cell: ({ row }) => {
-          const holiday = row.original
-          return (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={<Button variant="ghost" size="icon" className="text-muted-foreground" />}
-              >
-                <EllipsisVerticalIcon />
-                <span className="sr-only">Open menu</span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
-                {canEdit && (
-                  <DropdownMenuItem onClick={() => setDialogState({ mode: "edit", holiday })}>
-                    Edit
-                  </DropdownMenuItem>
-                )}
-                {canDelete && (
-                  <DropdownMenuItem variant="destructive" onClick={() => void handleDelete(holiday)}>
-                    Delete
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )
-        },
-      },
-    ],
-    [canEdit, canDelete, handleDelete]
-  )
+  const holidaysByDate = React.useMemo(() => {
+    const map = new Map<string, Holiday[]>()
+    for (const holiday of data?.items ?? []) {
+      const key = holiday.date.slice(0, 10)
+      const existing = map.get(key)
+      if (existing) existing.push(holiday)
+      else map.set(key, [holiday])
+    }
+    return map
+  }, [data])
 
-  const items = React.useMemo(
-    () => [...(data?.items ?? [])].sort((a, b) => a.date.localeCompare(b.date)),
-    [data?.items]
-  )
-  const table = useReactTable({
-    data: items,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-  })
-
-  if (isError) {
-    return (
-      <p className="text-sm text-destructive">
-        Failed to load holidays: {error instanceof Error ? error.message : "Unknown error"}
-      </p>
-    )
+  const goToMonth = (delta: number) => {
+    let nextMonth = month + delta
+    let nextYear = year
+    if (nextMonth < 0) {
+      nextMonth = 11
+      nextYear -= 1
+    } else if (nextMonth > 11) {
+      nextMonth = 0
+      nextYear += 1
+    }
+    setMonth(nextMonth)
+    setYear(nextYear)
   }
+
+  const firstWeekday = new Date(year, month, 1).getDay()
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+
+  const cells: (number | null)[] = []
+  for (let i = 0; i < firstWeekday; i++) cells.push(null)
+  for (let d = 1; d <= daysInMonth; d++) cells.push(d)
+  while (cells.length % 7 !== 0) cells.push(null)
+
+  const selectedHolidays = selectedDate ? holidaysByDate.get(selectedDate) ?? [] : []
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button variant="ghost" size="sm" asChild>
-          <Link href="/dashboard/holiday-calendars">
-            <ArrowLeftIcon data-icon="inline-start" />
-            Back to calendars
-          </Link>
+        <Button variant="ghost" size="sm" render={<Link href="/dashboard/holiday-calendars" />}>
+          <ArrowLeftIcon data-icon="inline-start" />
+          Back to calendars
         </Button>
         {canCreate && (
-          <Button size="sm" onClick={() => setDialogState({ mode: "create" })}>
+          <Button
+            size="sm"
+            onClick={() =>
+              setFormDialog({ mode: "create", date: dateKey(now.getFullYear(), now.getMonth(), now.getDate()) })
+            }
+          >
             <PlusIcon data-icon="inline-start" />
             Add Holiday
           </Button>
         )}
       </div>
 
-      <div className="overflow-hidden rounded-lg border">
-        <Table>
-          <TableHeader className="bg-muted">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-                  Loading…
-                </TableCell>
-              </TableRow>
-            ) : table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center">
-                  No holidays added to this calendar yet.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium">{yearMonthLabel(year, month)}</span>
+        <div className="flex items-center gap-1">
+          <Button type="button" variant="outline" size="icon" className="size-7" onClick={() => goToMonth(-1)} aria-label="Previous month">
+            <ChevronLeftIcon className="size-4" />
+          </Button>
+          <Button type="button" variant="outline" size="icon" className="size-7" onClick={() => goToMonth(1)} aria-label="Next month">
+            <ChevronRightIcon className="size-4" />
+          </Button>
+        </div>
       </div>
 
-      {dialogState && (
+      {isError ? (
+        <p className="text-sm text-destructive">
+          Failed to load holidays: {error instanceof Error ? error.message : "Unknown error"}
+        </p>
+      ) : isPending ? (
+        <p className="py-12 text-center text-sm text-muted-foreground">Loading…</p>
+      ) : (
+        <div className="grid grid-cols-7 gap-1">
+          {WEEKDAY_LABELS.map((label) => (
+            <div key={label} className="pb-1 text-center text-xs font-medium text-muted-foreground">
+              {label}
+            </div>
+          ))}
+          {cells.map((day, index) => {
+            if (day === null) {
+              return <div key={`blank-${index}`} />
+            }
+            const key = dateKey(year, month, day)
+            const holidays = holidaysByDate.get(key) ?? []
+            const first = holidays[0]
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => (holidays.length > 0 || canCreate) && setSelectedDate(key)}
+                className={cn(
+                  // Same /15-not-/60 neutral tint reasoning as
+                  // attendance-calendar.tsx's cells — this grid also sits
+                  // directly on the page background, not inside a Card.
+                  "flex min-h-16 flex-col gap-0.5 rounded-md border p-1.5 text-left text-xs transition-colors hover:bg-muted/25",
+                  holidays.length === 0 && "bg-muted/15"
+                )}
+              >
+                <span className="font-medium">{day}</span>
+                {first ? (
+                  <span className="truncate text-emerald-600 dark:text-emerald-400">{first.name}</span>
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                )}
+                {holidays.length > 1 && (
+                  <span className="text-[10px] text-muted-foreground">+{holidays.length - 1} more</span>
+                )}
+                {first?.isOptional && (
+                  <Badge variant="outline" className="w-fit px-1 py-0 text-[9px]">
+                    Optional
+                  </Badge>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      <Dialog
+        open={!!selectedDate}
+        onOpenChange={(open) => {
+          if (!open) setSelectedDate(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          {selectedDate && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{formatDateLabel(selectedDate)}</DialogTitle>
+              </DialogHeader>
+              <div className="flex flex-1 flex-col gap-3 px-6 pb-6">
+                {selectedHolidays.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No holiday on this date yet.</p>
+                ) : (
+                  selectedHolidays.map((holiday) => (
+                    <div
+                      key={holiday.id}
+                      className="flex items-center justify-between gap-2 rounded-md border p-2"
+                    >
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-medium">{holiday.name}</span>
+                          {holiday.isOptional && <Badge variant="outline">Optional</Badge>}
+                          {!holiday.isActive && (
+                            <Badge variant="outline" className="text-muted-foreground">
+                              Inactive
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 gap-1">
+                        {canEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 text-muted-foreground"
+                            onClick={() => setFormDialog({ mode: "edit", holiday })}
+                            aria-label={`Edit ${holiday.name}`}
+                          >
+                            <PencilIcon className="size-3.5" />
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 text-muted-foreground"
+                            onClick={() => void handleDelete(holiday)}
+                            aria-label={`Delete ${holiday.name}`}
+                          >
+                            <TrashIcon className="size-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+                {canCreate && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setFormDialog({ mode: "create", date: selectedDate })}
+                  >
+                    <PlusIcon data-icon="inline-start" />
+                    Add another holiday on this date
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {formDialog && (
         <HolidayFormDialog
-          mode={dialogState.mode}
-          holiday={dialogState.mode === "edit" ? dialogState.holiday : undefined}
+          mode={formDialog.mode}
+          holiday={formDialog.mode === "edit" ? formDialog.holiday : undefined}
           holidayCalendarId={holidayCalendarId}
+          companyId={companyId}
+          defaultDate={formDialog.mode === "create" ? formDialog.date : undefined}
           onOpenChange={(open) => {
-            if (!open) setDialogState(null)
+            if (!open) setFormDialog(null)
           }}
         />
       )}

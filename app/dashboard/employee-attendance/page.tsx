@@ -5,9 +5,13 @@ import { getSelectedCompanyIdFromCookies } from "@/lib/company-cookie"
 import { getCurrentUser } from "@/lib/session"
 
 // HR-only "look up any employee's attendance calendar" screen — gated on
-// "attendance.view" (the same permission the backend's GET /attendance/
+// "attendance.view_all" (the same permission the backend's GET /attendance/
 // calendar checks server-side when the query targets a membership other
 // than the caller's own; see attendance.service.ts's getAttendanceCalendar).
+// Deliberately NOT "attendance.view" — every employee gets that by default
+// for their own self-service Attendance page, so gating this HR lookup on
+// the same key would mean granting one always granted the other (see
+// apis's module-registry.ts's "attendance" module comment for the fix).
 // Like leave-ledger, this has no list to prefetch — it's parameterized
 // entirely by which employee HR searches for client-side.
 export default async function EmployeeAttendancePage() {
@@ -15,7 +19,7 @@ export default async function EmployeeAttendancePage() {
   if (!user) {
     redirect("/login")
   }
-  if (!user.isSuperAdmin && !user.permissions.includes("attendance.view")) {
+  if (!user.isSuperAdmin && !user.permissions.includes("attendance.view_all")) {
     redirect("/dashboard")
   }
 

@@ -45,6 +45,7 @@ export function TeamLeaveCalendar({ initialCompanyId, canViewOtherDepartments }:
 
   const params = { companyId, departmentId: departmentId || undefined, month, year }
   const { data, isPending, isError, error } = useQuery(teamLeaveCalendarQueryOptions(params))
+  const entries = data?.entries ?? []
 
   const goToMonth = (delta: number) => {
     let nextMonth = month + delta
@@ -60,10 +61,14 @@ export function TeamLeaveCalendar({ initialCompanyId, canViewOtherDepartments }:
     setYear(nextYear)
   }
 
-  const entries = data ?? []
-
   return (
     <div className="flex flex-col gap-4">
+      {data && (
+        <p className="text-sm font-medium">
+          Viewing: <span className="text-muted-foreground">{data.departmentName}</span>
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Button variant="outline" size="icon" onClick={() => goToMonth(-1)} aria-label="Previous month">
@@ -139,7 +144,7 @@ export function TeamLeaveCalendar({ initialCompanyId, canViewOtherDepartments }:
               ) : (
                 <TableRow>
                   <TableCell colSpan={4} className="h-24 text-center">
-                    No one in this department is on approved leave this month.
+                    No one in {data?.departmentName ?? "this department"} is on approved leave this month.
                   </TableCell>
                 </TableRow>
               )}

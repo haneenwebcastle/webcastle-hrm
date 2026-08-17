@@ -46,6 +46,7 @@ import {
   MailIcon,
   MailPlusIcon,
   NetworkIcon,
+  PartyPopperIcon,
   PlaneIcon,
   RepeatIcon,
   ScaleIcon,
@@ -131,11 +132,16 @@ const NAV_GROUPS = [
     icon: ClockIcon,
     items: [
       { href: "/dashboard/attendance", label: "Attendance", icon: ClockIcon, permission: "attendance.view" },
+      // Cross-employee lookup — gated on attendance.view_all, NOT
+      // attendance.view (which every employee gets by default for their own
+      // self-service "Attendance" page above). Previously shared the same
+      // key, so there was no way to grant one without the other — see
+      // apis's module-registry.ts's "attendance" module comment.
       {
         href: "/dashboard/employee-attendance",
         label: "Employee Attendance",
         icon: CalendarDaysIcon,
-        permission: "attendance.view",
+        permission: "attendance.view_all",
       },
       {
         href: "/dashboard/attendance-reasons",
@@ -157,6 +163,13 @@ const NAV_GROUPS = [
       // default Employee role template already grants (see
       // default-role-templates.ts's EMPLOYEE_KEYS).
       { href: "/dashboard/leave-applications", label: "My Leave", icon: PlaneIcon, permission: "leave.view" },
+      // Self-service — every employee's own holiday list (department
+      // calendar, or company Default if none set). Same leave.view carve-out
+      // as "My Leave" above; deliberately separate from the admin "Holiday
+      // Calendars" management page below (no calendar picker, no
+      // cross-department preview — confirmed design, see
+      // holiday.service.ts's getMyHolidays).
+      { href: "/dashboard/my-holidays", label: "My Holidays", icon: PartyPopperIcon, permission: "leave.view" },
       { href: "/dashboard/leave-types", label: "Leave Types", icon: CalendarRangeIcon, permission: "leave_types.view" },
       {
         href: "/dashboard/holiday-calendars",

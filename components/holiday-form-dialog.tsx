@@ -25,22 +25,33 @@ interface HolidayFormDialogProps {
   mode: "create" | "edit"
   holiday?: Holiday
   holidayCalendarId: string
+  /** Required for a Super Admin actor to create a holiday (see holidays-table.tsx's identical companyId fix) — unused for "edit", which resolves the company from the existing holiday's own record. */
+  companyId?: string
+  /** Pre-fills the date field when creating from a specific calendar cell (see holidays-table.tsx's calendar view) — ignored in "edit" mode, which always uses the existing holiday's own date. */
+  defaultDate?: string
   onOpenChange: (open: boolean) => void
 }
 
 const toDateInputValue = (iso: string) => iso.slice(0, 10)
 
-export function HolidayFormDialog({ mode, holiday, holidayCalendarId, onOpenChange }: HolidayFormDialogProps) {
+export function HolidayFormDialog({
+  mode,
+  holiday,
+  holidayCalendarId,
+  companyId,
+  defaultDate,
+  onOpenChange,
+}: HolidayFormDialogProps) {
   const queryClient = useQueryClient()
   const [name, setName] = React.useState(holiday?.name ?? "")
-  const [date, setDate] = React.useState(holiday ? toDateInputValue(holiday.date) : "")
+  const [date, setDate] = React.useState(holiday ? toDateInputValue(holiday.date) : defaultDate ?? "")
   const [isOptional, setIsOptional] = React.useState(holiday?.isOptional ?? false)
   const [isActive, setIsActive] = React.useState(holiday?.isActive ?? true)
   const [fieldError, setFieldError] = React.useState<string | null>(null)
 
   const createMutation = useMutation({
     mutationFn: (data: { holidayCalendarId: string; name: string; date: string; isOptional?: boolean }) =>
-      createHolidayAction(data),
+      createHolidayAction(data, companyId),
   })
   const updateMutation = useMutation({
     mutationFn: (data: { name?: string; date?: string; isOptional?: boolean; isActive?: boolean }) =>

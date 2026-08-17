@@ -131,7 +131,7 @@ export function RoleFormSheet({ mode, role, companyId, onOpenChange }: RoleFormS
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>{mode === "create" ? "Add Role" : `Edit ${role?.name}`}</DialogTitle>
           <DialogDescription>

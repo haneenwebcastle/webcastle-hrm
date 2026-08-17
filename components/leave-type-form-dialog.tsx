@@ -76,6 +76,7 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
     String(leaveType?.annualEntitlement ?? 0)
   )
   const [carryForwardCap, setCarryForwardCap] = React.useState(String(leaveType?.carryForwardCap ?? 0))
+  const [monthlyUsageCap, setMonthlyUsageCap] = React.useState(String(leaveType?.monthlyUsageCap ?? 0))
   const [allowEncashment, setAllowEncashment] = React.useState(leaveType?.allowEncashment ?? false)
   const [maxEncashmentDays, setMaxEncashmentDays] = React.useState(
     leaveType?.maxEncashmentDays != null ? String(leaveType.maxEncashmentDays) : ""
@@ -119,6 +120,7 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
       accrualAmountPerPeriod: Number(accrualAmountPerPeriod) || 0,
       annualEntitlement: Number(annualEntitlement) || 0,
       carryForwardCap: Number(carryForwardCap) || 0,
+      monthlyUsageCap: Number(monthlyUsageCap) || 0,
       allowEncashment,
       maxEncashmentDays: allowEncashment && maxEncashmentDays ? Number(maxEncashmentDays) : null,
       genderEligibility,
@@ -145,7 +147,7 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>{mode === "create" ? "Add Leave Type" : `Edit ${leaveType?.name}`}</DialogTitle>
           <DialogDescription>e.g. Casual Leave, Sick Leave, Earned Leave.</DialogDescription>
@@ -214,9 +216,11 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             <div className="flex flex-col gap-3">
-              <Label htmlFor="leave-type-annual-entitlement">Annual entitlement (days)</Label>
+              <Label htmlFor="leave-type-annual-entitlement" className="whitespace-nowrap">
+                Annual entitlement (days)
+              </Label>
               <Input
                 id="leave-type-annual-entitlement"
                 type="number"
@@ -227,7 +231,9 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
               />
             </div>
             <div className="flex flex-col gap-3">
-              <Label htmlFor="leave-type-carry-forward">Carry-forward cap (days)</Label>
+              <Label htmlFor="leave-type-carry-forward" className="whitespace-nowrap">
+                Carry-forward cap (days)
+              </Label>
               <Input
                 id="leave-type-carry-forward"
                 type="number"
@@ -238,7 +244,9 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
               />
             </div>
             <div className="flex flex-col gap-3">
-              <Label htmlFor="leave-type-min-tenure">Min. tenure (months)</Label>
+              <Label htmlFor="leave-type-min-tenure" className="whitespace-nowrap">
+                Min. tenure (months)
+              </Label>
               <Input
                 id="leave-type-min-tenure"
                 type="number"
@@ -248,13 +256,29 @@ export function LeaveTypeFormDialog({ mode, leaveType, companyId, onOpenChange }
               />
             </div>
             <div className="flex flex-col gap-3">
-              <Label htmlFor="leave-type-notice-period">Notice period (days)</Label>
+              <Label htmlFor="leave-type-notice-period" className="whitespace-nowrap">
+                Notice period (days)
+              </Label>
               <Input
                 id="leave-type-notice-period"
                 type="number"
                 min={0}
                 value={noticePeriodDays}
                 onChange={(e) => setNoticePeriodDays(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-3">
+              <Label htmlFor="leave-type-monthly-cap" className="whitespace-nowrap">
+                Monthly usage cap (days)
+              </Label>
+              <Input
+                id="leave-type-monthly-cap"
+                type="number"
+                min={0}
+                step={0.5}
+                value={monthlyUsageCap}
+                onChange={(e) => setMonthlyUsageCap(e.target.value)}
+                placeholder="0 = no cap"
               />
             </div>
           </div>

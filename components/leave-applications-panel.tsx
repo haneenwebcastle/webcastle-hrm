@@ -8,7 +8,7 @@ import { PlusIcon } from "lucide-react"
 import { cancelLeaveApplicationAction } from "@/app/dashboard/leave-applications/actions"
 import { leaveApplicationKeys, leaveApplicationsListQueryOptions } from "@/lib/queries/leave-applications"
 import { leaveLedgerKeys, leaveBalancesQueryOptions } from "@/lib/queries/leave-ledger"
-import { leaveTypeOptionsQueryOptions } from "@/lib/queries/leave-types"
+import { leaveTypesListQueryOptions } from "@/lib/queries/leave-types"
 import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { useConfirm } from "@/components/providers/confirm-provider"
 import { ApprovalStatusBadge } from "@/components/approval-status-badge"
@@ -45,7 +45,15 @@ export function LeaveApplicationsPanel({ initialCompanyId }: LeaveApplicationsPa
   const { data: balances, isPending: balancesPending } = useQuery(
     leaveBalancesQueryOptions({ companyId })
   )
-  const { data: leaveTypeOptions } = useQuery(leaveTypeOptionsQueryOptions(companyId))
+  // Full LeaveType records (not just {id, name, code}) — the Apply for Leave
+  // dialog's card picker needs annualEntitlement/monthlyUsageCap/
+  // unitGranularity/isPaid to actually show something useful per card, which
+  // the old trimmed "options" endpoint never returned. isActive: true only —
+  // an employee shouldn't be able to apply against a retired leave type.
+  const { data: leaveTypesPage } = useQuery(
+    leaveTypesListQueryOptions({ companyId, isActive: true, limit: 100 })
+  )
+  const leaveTypeOptions = leaveTypesPage?.items
   const { data: applications, isPending: applicationsPending } = useQuery(
     leaveApplicationsListQueryOptions({ companyId, page: 1, limit: 20 })
   )
@@ -165,7 +173,8 @@ export function LeaveApplicationsPanel({ initialCompanyId }: LeaveApplicationsPa
       {applyOpen && (
         <LeaveApplicationFormDialog
           companyId={companyId}
-          leaveTypeOptions={leaveTypeOptions ?? []}
+          leaveTypes={leaveTypeOptions ?? []}
+          balances={balances ?? []}
           onOpenChange={setApplyOpen}
         />
       )}
