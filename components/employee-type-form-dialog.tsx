@@ -160,7 +160,7 @@ export function EmployeeTypeFormDialog({
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-3">
               <Label htmlFor="employee-type-probation">Probation duration (days)</Label>
               <Input

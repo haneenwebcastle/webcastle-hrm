@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { usePathname } from "next/navigation"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
@@ -163,6 +164,26 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+
+  // Close the mobile drawer the moment navigation actually happens, whichever
+  // of the many nav surfaces triggered it (a flat item, an expanded group's
+  // item, or a rail flyout's item — see app-sidebar.tsx and
+  // nav-hover-flyout.tsx, which all render plain <Link>s with no shared click
+  // handler to hook). Same "react to the pathname changing" trick
+  // nav-hover-flyout.tsx already uses to close itself post-navigation, here
+  // applied one level up so the whole drawer closes, not just a flyout.
+  //
+  // Without this the drawer stayed open over the new page until the user
+  // tapped the scrim themselves — on a phone that's most of the screen
+  // showing stale nav on top of content that already changed underneath it.
+  // Hook runs unconditionally (before the branches below) since this
+  // component returns early in a few places; only has an effect while
+  // `openMobile` is actually true, so it's a no-op on desktop.
+  const pathname = usePathname()
+  React.useEffect(() => {
+    setOpenMobile(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname])
 
   if (collapsible === "none") {
     return (

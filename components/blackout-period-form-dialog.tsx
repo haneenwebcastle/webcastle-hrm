@@ -159,7 +159,12 @@ export function BlackoutPeriodFormDialog({
               <Label>Department</Label>
               <Select
                 value={departmentId}
-                onValueChange={setDepartmentId}
+                // Base UI's onValueChange hands back `string | null` (null when
+                // the selection is cleared), so the setter can't be passed
+                // directly. ALL is this field's own "no narrowing" sentinel —
+                // "Whole company" — which is exactly what a cleared selection
+                // means here. Same guard style as employees-table.tsx's filters.
+                onValueChange={(value) => setDepartmentId(value ?? ALL)}
                 items={[{ label: "Whole company", value: ALL }, ...departmentOptions.map((d) => ({ label: d.name, value: d.id }))]}
               >
                 <SelectTrigger className="w-full">
@@ -179,7 +184,7 @@ export function BlackoutPeriodFormDialog({
               <Label>Leave type</Label>
               <Select
                 value={leaveTypeId}
-                onValueChange={setLeaveTypeId}
+                onValueChange={(value) => setLeaveTypeId(value ?? ALL)}
                 items={[{ label: "All leave types", value: ALL }, ...leaveTypeOptions.map((lt) => ({ label: lt.name, value: lt.id }))]}
               >
                 <SelectTrigger className="w-full">

@@ -2,6 +2,11 @@
 
 import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  getCoreRowModel,
+  useReactTable,
+  type ColumnDef,
+} from "@tanstack/react-table"
 import { toast } from "sonner"
 import { LaptopIcon } from "lucide-react"
 
@@ -11,14 +16,7 @@ import { mySessionKeys, mySessionsListQueryOptions } from "@/lib/queries/my-sess
 import { useConfirm } from "@/components/providers/confirm-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { ResponsiveDataTable } from "@/components/ui/responsive-data-table"
 
 function formatDateTime(value: string): string {
   const date = new Date(value)
@@ -96,6 +94,77 @@ export function MySessionsTable() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revokeAllMutation])
 
+  const columns = React.useMemo<ColumnDef<SessionSummary>[]>(
+    () => [
+      {
+        id: "device",
+        header: "Device",
+        cell: ({ row }) => (
+          // `max-w-xs` and the `title` tooltip were on the TableCell before
+          // this became a ColumnDef — a raw user-agent string is long enough to
+          // need both, and moving them onto the cell content keeps them
+          // wherever the primitive renders it.
+          <div
+            className="flex max-w-xs items-center gap-2"
+            title={row.original.userAgent ?? undefined}
+          >
+            <LaptopIcon className="size-4 shrink-0 text-muted-foreground" />
+            <span className="truncate">{row.original.userAgent ?? "Unknown device"}</span>
+            {row.original.isCurrent && (
+              <Badge variant="outline" className="shrink-0">
+                This device
+              </Badge>
+            )}
+          </div>
+        ),
+      },
+      {
+        id: "ipAddress",
+        header: "IP Address",
+        cell: ({ row }) => row.original.ipAddress ?? "—",
+      },
+      {
+        id: "createdAt",
+        header: "Created",
+        cell: ({ row }) => formatDateTime(row.original.createdAt),
+      },
+      {
+        id: "lastUsedAt",
+        header: "Last Used",
+        cell: ({ row }) => formatDateTime(row.original.lastUsedAt),
+      },
+      {
+        // Header-less on purpose — it was the trailing `<TableHead className="w-px" />`
+        // before this became a ColumnDef. `meta.headerClassName` carries that
+        // `w-px` across, so auto table layout still collapses this column to its
+        // content width instead of giving it an equal share of the table.
+        id: "actions",
+        meta: { headerClassName: "w-px" },
+        cell: ({ row }) =>
+          row.original.isCurrent ? null : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-destructive"
+              disabled={revokeMutation.isPending}
+              onClick={() => void handleRevoke(row.original)}
+            >
+              Log out
+            </Button>
+          ),
+      },
+    ],
+    [handleRevoke, revokeMutation.isPending]
+  )
+
+  const sessions = data ?? []
+  const table = useReactTable({
+    data: sessions,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+    getRowId: (session) => session.id,
+  })
+
   if (isError) {
     return (
       <p className="text-sm text-destructive">
@@ -104,7 +173,6 @@ export function MySessionsTable() {
     )
   }
 
-  const sessions = data ?? []
   const hasOtherSessions = sessions.some((session) => !session.isCurrent)
 
   return (
@@ -123,70 +191,25 @@ export function MySessionsTable() {
         </Button>
       </div>
 
-      <div
-        className={`overflow-hidden rounded-lg border transition-opacity ${
-          isFetching && !isPending ? "opacity-60" : ""
-        }`}
-      >
-        <Table>
-          <TableHeader className="bg-muted">
-            <TableRow>
-              <TableHead>Device</TableHead>
-              <TableHead>IP Address</TableHead>
-              <TableHead>Created</TableHead>
-              <TableHead>Last Used</TableHead>
-              <TableHead className="w-px" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <TableRow>
-                <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
-                  Loading…
-                </TableCell>
-              </TableRow>
-            ) : sessions.length ? (
-              sessions.map((session) => (
-                <TableRow key={session.id}>
-                  <TableCell className="max-w-xs" title={session.userAgent ?? undefined}>
-                    <div className="flex items-center gap-2">
-                      <LaptopIcon className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="truncate">{session.userAgent ?? "Unknown device"}</span>
-                      {session.isCurrent && (
-                        <Badge variant="outline" className="shrink-0">
-                          This device
-                        </Badge>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell>{session.ipAddress ?? "—"}</TableCell>
-                  <TableCell>{formatDateTime(session.createdAt)}</TableCell>
-                  <TableCell>{formatDateTime(session.lastUsedAt)}</TableCell>
-                  <TableCell>
-                    {!session.isCurrent && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive"
-                        disabled={revokeMutation.isPending}
-                        onClick={() => void handleRevoke(session)}
-                      >
-                        Log out
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={5} className="h-24 text-center">
-                  No active sessions found.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      {/* No TablePagination: GET /sessions returns every active session in one
+          unpaginated array (see the doc comment above). */}
+      <ResponsiveDataTable
+        table={table}
+        columns={columns}
+        isPending={isPending}
+        isFetching={isFetching}
+        emptyMessage="No active sessions found."
+        mobileCard={{
+          // The device cell already stacks the icon, the user-agent string and
+          // the "This device" badge, so it is the whole card headline.
+          title: "device",
+          // Not a dropdown — the per-row action here is a bare "Log out"
+          // button, and it renders as nothing at all on the current session's
+          // card (that row has no revoke action). It still belongs pinned
+          // top-right where every other card's action lives.
+          actions: "actions",
+        }}
+      />
     </div>
   )
 }

@@ -3,7 +3,6 @@
 import * as React from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
-  flexRender,
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
@@ -11,19 +10,14 @@ import {
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon } from "lucide-react"
 
 import type { Attendance } from "@/lib/api"
+import { cn } from "@/lib/utils"
 import { attendanceListQueryOptions } from "@/lib/queries/attendance"
 import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { AttendanceStatusBadge } from "@/components/attendance-status-badge"
 import { RegularizationDialog } from "@/components/regularization-dialog"
 import { Button, buttonVariants } from "@/components/ui/button"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { ResponsiveDataTable } from "@/components/ui/responsive-data-table"
+import { TablePagination } from "@/components/ui/table-pagination"
 
 function monthLabel(date: Date): string {
   return date.toLocaleDateString(undefined, { month: "long", year: "numeric" })
@@ -147,94 +141,76 @@ export function AttendanceTable({ initialCompanyId, canExport }: AttendanceTable
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Deliberately not a ListToolbar: this screen has no search and no
+          create action — the toolbar is month navigation plus an export link,
+          so there is nothing for ListToolbar's search/filter split to hold.
+          It stays flex-wrap. At 375px the month group measures ~248px (two
+          44px touch-sized icon buttons + the 144px min-w-36 label + gaps),
+          which fits the 343px content box, so the label never overflows; the
+          export link is what wraps to a second line.
+
+          Below sm the month group takes that whole first line and splits it
+          `justify-between`, so Previous / Next sit at the left and right edges
+          — reachable with either thumb — with the label centred in the gap
+          between them, instead of all three clustering at the left with dead
+          space beside them. `min-w-36` stays on the label so its width doesn't
+          jump between "May 2026" and "September 2026" as you page through
+          months. The export link then goes full width on the line it wrapped
+          onto rather than sitting as a lone short button. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start">
           <Button variant="outline" size="icon" onClick={() => changeMonth(-1)} aria-label="Previous month">
             <ChevronLeftIcon />
           </Button>
-          <span className="min-w-36 text-center text-sm font-medium">{monthLabel(month)}</span>
+          <span className="min-w-36 flex-1 text-center text-sm font-medium sm:flex-none">
+            {monthLabel(month)}
+          </span>
           <Button variant="outline" size="icon" onClick={() => changeMonth(1)} aria-label="Next month">
             <ChevronRightIcon />
           </Button>
         </div>
         {canExport && (
-          <a href={reportHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <a
+            href={reportHref}
+            className={cn(
+              buttonVariants({ variant: "outline", size: "sm" }),
+              "w-full justify-center sm:w-auto"
+            )}
+          >
             <DownloadIcon data-icon="inline-start" />
             Download report
           </a>
         )}
       </div>
 
-      <div
-        className={`overflow-hidden rounded-lg border transition-opacity ${
-          isFetching && !isPending ? "opacity-60" : ""
-        }`}
-      >
-        <Table>
-          <TableHeader className="bg-muted">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-                  Loading…
-                </TableCell>
-              </TableRow>
-            ) : table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center">
-                  No attendance records for this month.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      <ResponsiveDataTable
+        table={table}
+        columns={columns}
+        isPending={isPending}
+        isFetching={isFetching}
+        emptyMessage="No attendance records for this month."
+        mobileCard={{
+          // The list is already scoped to one month by the nav above, so the
+          // day is what tells one row from the next.
+          title: "date",
+          // Present / Absent / Half day decides whether the times below mean
+          // anything, so it reads directly under the date.
+          subtitle: "status",
+          // "Request regularization" is a full text button rather than an icon
+          // menu, but it is still this row's one action and belongs pinned
+          // top-right like every other card's.
+          actions: "actions",
+        }}
+      />
 
-      <div className="flex items-center justify-between">
-        <div className="text-sm text-muted-foreground">
-          Page {data?.page ?? page} of {totalPages} ({total} total)
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page >= totalPages}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Next
-          </Button>
-        </div>
-      </div>
+      {/* Page lives in local state here (not the URL) — `setPage` takes the
+          absolute page TablePagination hands back. */}
+      <TablePagination
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        onPageChange={setPage}
+      />
 
       {regularizationDate && (
         <RegularizationDialog

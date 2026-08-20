@@ -15,6 +15,29 @@ interface OrgChartTreeProps {
   initialCompanyId?: string
 }
 
+/**
+ * Per-level indentation for the wrapper around a node's children, replacing
+ * the old per-row `paddingLeft: depth * 24 + 12`. Same helper (and the same
+ * numbers) as departments-tree.tsx.
+ *
+ * Nesting rather than a computed row padding is what buys the depth cue:
+ * each level's wrapper draws a 1px `border-l` rail down the whole subtree, so
+ * depth stays countable at a cost of 1px per level instead of 24. That
+ * matters because the step has to be capped on small screens — `depth * 24`
+ * spends 108px of a 375px viewport on indent alone by depth 4, and both trees
+ * render inside an `overflow-hidden` container, so deep nodes were clipped
+ * rather than scrollable: unreachable, not merely cramped. Below `md` the
+ * step is therefore 12px for the first three levels and 4px after that, which
+ * keeps a depth-8 node at ~56px of indent (readable on a phone) while the
+ * stack of rails still shows how deep it sits.
+ *
+ * From `md` up it's `ml-6` at every level — exactly the old 24px step, with
+ * the row's own `px-3` supplying the `+ 12` base.
+ */
+function childIndentClass(childDepth: number): string {
+  return childDepth <= 3 ? "ml-3 border-l md:ml-6" : "ml-1 border-l md:ml-6"
+}
+
 // Read-only visualization of the reporting hierarchy (FR-2.4) — nested by
 // reportingManagerId instead of departmentId. Mirrors departments-tree.tsx's
 // indentation/expand-collapse UX, but with no create/edit/delete actions:
@@ -53,10 +76,7 @@ export function OrgChartTree({ initialCompanyId }: OrgChartTreeProps) {
 
     return (
       <div key={node.id}>
-        <div
-          className="flex items-center gap-2 rounded-lg border-b px-3 py-2.5 last:border-b-0 hover:bg-muted/50"
-          style={{ paddingLeft: `${depth * 24 + 12}px` }}
-        >
+        <div className="flex items-center gap-2 rounded-lg border-b px-3 py-2.5 last:border-b-0 hover:bg-muted/50">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -74,14 +94,18 @@ export function OrgChartTree({ initialCompanyId }: OrgChartTreeProps) {
             <AvatarImage src={node.employeeAvatarUrl ?? undefined} alt={node.employeeName} />
             <AvatarFallback className="text-xs">{initials || <UserIcon className="size-3.5" />}</AvatarFallback>
           </Avatar>
-          <span className="font-medium">{node.employeeName}</span>
+          {/* min-w-0 alongside truncate: without it a flex item's
+              min-width:auto floor keeps it at its full text width, so a long
+              name pushed the badges past the container's right edge (and this
+              container is overflow-hidden) instead of ellipsising. */}
+          <span className="min-w-0 truncate font-medium">{node.employeeName}</span>
           {node.roleName && (
             <Badge variant="secondary" className="text-xs">
               {node.roleName}
             </Badge>
           )}
           {(node.departmentName || node.jobPositionName) && (
-            <span className="hidden truncate text-sm text-muted-foreground sm:inline">
+            <span className="hidden min-w-0 truncate text-sm text-muted-foreground sm:inline">
               {[node.jobPositionName, node.departmentName].filter(Boolean).join(" · ")}
             </span>
           )}
@@ -91,7 +115,11 @@ export function OrgChartTree({ initialCompanyId }: OrgChartTreeProps) {
             </Badge>
           )}
         </div>
-        {hasChildren && !isCollapsed && node.children.map((child) => renderNode(child, depth + 1))}
+        {hasChildren && !isCollapsed && (
+          <div className={childIndentClass(depth + 1)}>
+            {node.children.map((child) => renderNode(child, depth + 1))}
+          </div>
+        )}
       </div>
     )
   }

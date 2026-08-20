@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { apiFetch, ApiError, type RoleSummary } from "@/lib/api";
 import { SESSION_COOKIE_NAME } from "@/lib/constants";
@@ -55,7 +56,9 @@ export async function getSessionToken(): Promise<string | null> {
  * that need to distinguish those don't currently exist, so this keeps the
  * call site simple (`if (!user) redirect("/login")`).
  */
-export async function getCurrentUser(companyIdOverride?: string): Promise<SessionUser | null> {
+export const getCurrentUser = cache(async function getCurrentUser(
+  companyIdOverride?: string
+): Promise<SessionUser | null> {
   const token = await getSessionToken();
   if (!token) return null;
 
@@ -85,4 +88,4 @@ export async function getCurrentUser(companyIdOverride?: string): Promise<Sessio
     // rather than let an unexpected error crash the page render.
     return null;
   }
-}
+});

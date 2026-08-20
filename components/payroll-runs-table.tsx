@@ -5,7 +5,6 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import {
-  flexRender,
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
@@ -26,14 +25,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { ListToolbar } from "@/components/ui/list-toolbar"
+import { ResponsiveDataTable } from "@/components/ui/responsive-data-table"
+import { TablePagination } from "@/components/ui/table-pagination"
 
 const STATUS_FILTER_OPTIONS: { label: string; value: string }[] = [
   { label: "All statuses", value: "all" },
@@ -131,12 +125,21 @@ export function PayrollRunsTable({ initialStatus, initialCompanyId, canCreate }:
         cell: ({ row }) =>
           row.original.lineItems.length > 0 ? row.original.lineItems.length : "—",
       },
+      // The three money columns keep plain *string* headers and carry their
+      // right-alignment on the cell instead. ResponsiveDataTable can only turn
+      // a string header into a mobile card label (a function header is dropped
+      // — see headerLabelById), and an unlabelled currency figure in a card is
+      // unreadable, so the label wins and the alignment moves down a level.
       {
         id: "gross",
         header: "Gross",
         cell: ({ row }) => {
           const { gross } = sumLineItems(row.original)
-          return row.original.lineItems.length > 0 ? formatMinorUnits(gross) : "—"
+          return (
+            <div className="text-right">
+              {row.original.lineItems.length > 0 ? formatMinorUnits(gross) : "—"}
+            </div>
+          )
         },
       },
       {
@@ -144,7 +147,11 @@ export function PayrollRunsTable({ initialStatus, initialCompanyId, canCreate }:
         header: "Deductions",
         cell: ({ row }) => {
           const { deductions } = sumLineItems(row.original)
-          return row.original.lineItems.length > 0 ? formatMinorUnits(deductions) : "—"
+          return (
+            <div className="text-right">
+              {row.original.lineItems.length > 0 ? formatMinorUnits(deductions) : "—"}
+            </div>
+          )
         },
       },
       {
@@ -152,7 +159,11 @@ export function PayrollRunsTable({ initialStatus, initialCompanyId, canCreate }:
         header: "Net",
         cell: ({ row }) => {
           const { net } = sumLineItems(row.original)
-          return row.original.lineItems.length > 0 ? formatMinorUnits(net) : "—"
+          return (
+            <div className="text-right">
+              {row.original.lineItems.length > 0 ? formatMinorUnits(net) : "—"}
+            </div>
+          )
         },
       },
       {
@@ -193,101 +204,70 @@ export function PayrollRunsTable({ initialStatus, initialCompanyId, canCreate }:
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Select
-          value={status ?? "all"}
-          onValueChange={(value) => handleStatusFilterChange(!value || value === "all" ? undefined : value)}
-          items={STATUS_FILTER_OPTIONS}
-        >
-          <SelectTrigger className="w-[180px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {STATUS_FILTER_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {canCreate && (
-          <Button size="sm" onClick={() => setShowCreateDialog(true)}>
-            <PlusIcon data-icon="inline-start" />
-            Create Payroll Run
-          </Button>
-        )}
-      </div>
-
-      <div
-        className={`overflow-hidden rounded-lg border transition-opacity ${
-          isFetching && !isPending ? "opacity-60" : ""
-        }`}
-      >
-        <Table>
-          <TableHeader className="bg-muted">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-                  Loading…
-                </TableCell>
-              </TableRow>
-            ) : table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center">
-                  No payroll runs found.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
-
-      <div className="flex items-center justify-between">
-        <div className="text-sm text-muted-foreground">
-          Page {data?.page ?? page} of {totalPages} ({total} total)
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page <= 1}
-            onClick={() => pushParams({ page: String(page - 1) })}
+      {/* No SearchInput on this screen — payroll runs are identified by period,
+          so status is the only narrowing control. */}
+      <ListToolbar
+        action={
+          canCreate && (
+            <Button size="sm" onClick={() => setShowCreateDialog(true)}>
+              <PlusIcon data-icon="inline-start" />
+              Create Payroll Run
+            </Button>
+          )
+        }
+        activeFilterCount={status ? 1 : 0}
+        onClearFilters={() => handleStatusFilterChange(undefined)}
+        filters={
+          <Select
+            value={status ?? "all"}
+            onValueChange={(value) => handleStatusFilterChange(!value || value === "all" ? undefined : value)}
+            items={STATUS_FILTER_OPTIONS}
           >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page >= totalPages}
-            onClick={() => pushParams({ page: String(page + 1) })}
-          >
-            Next
-          </Button>
-        </div>
-      </div>
+            <SelectTrigger className="w-[180px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {STATUS_FILTER_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      />
+
+      <ResponsiveDataTable
+        table={table}
+        columns={columns}
+        isPending={isPending}
+        isFetching={isFetching}
+        emptyMessage="No payroll runs found."
+        mobileCard={{
+          // A run is recognised by its period ("August 2026"), not by any of
+          // its three money totals — those are the payload, not the identity.
+          title: "period",
+          // Status is what you scan for next (draft vs released decides whether
+          // the figures below are even final), so it earns the subtitle slot.
+          subtitle: "status",
+          actions: "actions",
+          // Gross / Deductions / Net stay as meta rows: three currency figures
+          // side by side in a 375px card would each get ~80px and truncate,
+          // whereas label:value gives every one of them a full line. Employees
+          // and Created ride along in the same list.
+          meta: ["employees", "gross", "deductions", "net", "createdAt"],
+        }}
+      />
+
+      {/* `page` here is the URL param rather than `data?.page`, so Previous /
+          Next stay in step with the URL that drives the query even while a
+          page transition is still in flight. */}
+      <TablePagination
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        onPageChange={(p) => pushParams({ page: String(p) })}
+      />
 
       {showCreateDialog && (
         <PayrollRunCreateDialog companyId={companyId} onOpenChange={setShowCreateDialog} />

@@ -235,7 +235,11 @@ export function PermissionsView({
                 {viewingGroup.permissions.length} permission(s) in this module.
               </DialogDescription>
             </DialogHeader>
-            <div className="scrollbar-thin flex flex-1 flex-col divide-y overflow-y-auto px-6 pb-6">
+            {/* px-4 below sm to match DialogHeader's own p-4/sm:p-6 step: at
+                375px the 48px this used to spend on horizontal padding was
+                ~13% of the sheet, and permission keys are long unbroken
+                dotted strings that need every pixel. */}
+            <div className="scrollbar-thin flex flex-1 flex-col divide-y overflow-y-auto px-4 pb-4 sm:px-6 sm:pb-6">
               {viewingGroup.permissions.map((permission) => (
                 <div
                   key={permission.key}
@@ -250,7 +254,13 @@ export function PermissionsView({
                         <Badge variant="secondary">Custom</Badge>
                       )}
                     </span>
-                    <span className="truncate font-mono text-xs text-muted-foreground">
+                    {/* Wraps below sm, truncates from sm up. A single
+                        truncated line is fine in a wide dialog, but in the
+                        375px bottom sheet the ~290px left over once the
+                        actions menu takes its column cut most keys off
+                        mid-word and hid the description entirely — and the
+                        key is the one thing a reader needs in full. */}
+                    <span className="font-mono text-xs break-words text-muted-foreground sm:truncate">
                       {permission.key}
                       {permission.description ? ` — ${permission.description}` : ""}
                     </span>

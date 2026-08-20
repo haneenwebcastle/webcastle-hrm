@@ -38,8 +38,11 @@ function TooltipContent({
     TooltipPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset"
   >) {
+  // container={document.body}: same fix as ui/select.tsx's SelectContent, kept
+  // consistent across every floating primitive in this file set rather than
+  // waiting for a tooltip-inside-a-dialog to reproduce it too.
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={typeof document !== "undefined" ? document.body : undefined}>
       <TooltipPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}

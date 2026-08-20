@@ -78,7 +78,24 @@ function SelectContent({
     "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
   >) {
   return (
-    <SelectPrimitive.Portal>
+    // container={document.body}: without this, Base UI's Portal nests the
+    // popup inside whatever open Dialog's own portal root the Select happens
+    // to be rendered inside of (an intentional accessibility choice — it
+    // keeps the popup in the same DOM subtree as the dialog's focus trap).
+    // That wrapper div is `position: static`, not `relative`, so the
+    // Positioner's `position: absolute` calculation has no positioned
+    // ancestor to anchor against and falls back to the document's initial
+    // containing block — the popup renders pinned near the top of the page
+    // instead of under its trigger. Found 2026-08-17: every Select inside the
+    // new mobile filter sheet (see ui/list-toolbar.tsx) reproduced this; any
+    // Select inside any Dialog/*-sheet.tsx is equally affected, it just went
+    // unnoticed until a Select-in-a-Dialog was opened at a narrow enough
+    // width to be visually obvious. Forcing the portal straight to
+    // document.body — the same target a Select outside any dialog already
+    // uses — restores correct anchoring. `typeof document` guard because this
+    // "use client" component still executes once during SSR, where `document`
+    // doesn't exist.
+    <SelectPrimitive.Portal container={typeof document !== "undefined" ? document.body : undefined}>
       <SelectPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}

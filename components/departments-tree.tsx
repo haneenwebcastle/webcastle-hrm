@@ -32,6 +32,21 @@ interface DepartmentsTreeProps {
   canDelete: boolean
 }
 
+/**
+ * Per-level indentation for the wrapper around a node's children, replacing
+ * the old per-row `paddingLeft: depth * 24 + 12`. Kept identical to
+ * org-chart-tree.tsx's copy (that file carries the full rationale) — the short
+ * version: nesting lets each level draw a 1px `border-l` rail down its whole
+ * subtree, which is a depth cue that costs 1px instead of 24, and below `md`
+ * the step has to be capped because `depth * 24` ate 108px of a 375px
+ * viewport by depth 4 inside an `overflow-hidden` container that clipped
+ * rather than scrolled. `md` and up is `ml-6`, i.e. the original 24px step
+ * exactly, with the row's `px-3` supplying the `+ 12`.
+ */
+function childIndentClass(childDepth: number): string {
+  return childDepth <= 3 ? "ml-3 border-l md:ml-6" : "ml-1 border-l md:ml-6"
+}
+
 type SheetState =
   | { mode: "create"; parentId: string | null }
   | { mode: "edit"; department: DepartmentTreeNode }
@@ -100,10 +115,7 @@ export function DepartmentsTree({
 
     return (
       <div key={node.id}>
-        <div
-          className="flex items-center gap-2 rounded-lg border-b px-3 py-2.5 last:border-b-0 hover:bg-muted/50"
-          style={{ paddingLeft: `${depth * 24 + 12}px` }}
-        >
+        <div className="flex items-center gap-2 rounded-lg border-b px-3 py-2.5 last:border-b-0 hover:bg-muted/50">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -118,7 +130,12 @@ export function DepartmentsTree({
             )}
           </Button>
           <NetworkIcon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="font-medium">{node.name}</span>
+          {/* min-w-0 alongside truncate: without it a flex item's
+              min-width:auto floor keeps it at its full text width, so a long
+              department name pushed the code badge and the actions menu past
+              the container's right edge (and this container is
+              overflow-hidden) instead of ellipsising. */}
+          <span className="min-w-0 truncate font-medium">{node.name}</span>
           {node.code && (
             <Badge variant="secondary" className="font-mono text-xs">
               {node.code}
@@ -130,11 +147,15 @@ export function DepartmentsTree({
             </Badge>
           )}
           {node.description && (
-            <span className="hidden truncate text-sm text-muted-foreground sm:inline">
+            <span className="hidden min-w-0 truncate text-sm text-muted-foreground sm:inline">
               {node.description}
             </span>
           )}
-          <div className="ml-auto">
+          {/* shrink-0 so the actions menu is never the thing that gives way
+              when the row runs out of width — everything to its left either
+              truncates or hides at sm, and this dropdown is the only path to
+              add/edit/delete a department. */}
+          <div className="ml-auto shrink-0">
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={<Button variant="ghost" size="icon" className="text-muted-foreground" />}
@@ -162,7 +183,11 @@ export function DepartmentsTree({
             </DropdownMenu>
           </div>
         </div>
-        {hasChildren && !isCollapsed && node.children.map((child) => renderNode(child, depth + 1))}
+        {hasChildren && !isCollapsed && (
+          <div className={childIndentClass(depth + 1)}>
+            {node.children.map((child) => renderNode(child, depth + 1))}
+          </div>
+        )}
       </div>
     )
   }

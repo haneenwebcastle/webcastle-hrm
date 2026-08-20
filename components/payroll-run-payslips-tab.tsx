@@ -1,20 +1,19 @@
 "use client"
 
+import * as React from "react"
 import { useQuery } from "@tanstack/react-query"
+import {
+  getCoreRowModel,
+  useReactTable,
+  type ColumnDef,
+} from "@tanstack/react-table"
 import { DownloadIcon } from "lucide-react"
 
-import type { PayrollRunStatus } from "@/lib/api"
+import type { PayrollRunStatus, PayslipListEntry } from "@/lib/api"
 import { formatMinorUnits } from "@/lib/format-money"
 import { payslipsListQueryOptions } from "@/lib/queries/payroll-runs"
 import { Button } from "@/components/ui/button"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { ResponsiveDataTable } from "@/components/ui/responsive-data-table"
 
 interface PayrollRunPayslipsTabProps {
   runId: string
@@ -31,6 +30,60 @@ export function PayrollRunPayslipsTab({ runId, status, companyId }: PayrollRunPa
     enabled: status === "released",
   })
 
+  const columns = React.useMemo<ColumnDef<PayslipListEntry>[]>(
+    () => [
+      {
+        id: "employee",
+        header: "Employee",
+        cell: ({ row }) => <span className="font-medium">{row.original.employeeName}</span>,
+      },
+      {
+        id: "netPay",
+        // String header, right-alignment on the cell — the card needs the "Net
+        // Pay" label, and only a string header becomes one.
+        header: "Net Pay",
+        cell: ({ row }) => (
+          <div className="text-right">{formatMinorUnits(row.original.netPayMinorUnits)}</div>
+        ),
+      },
+      {
+        id: "actions",
+        cell: ({ row }) => (
+          <Button
+            variant="outline"
+            size="sm"
+            // Rendered as an <a>, not a real <button> — nativeButton
+            // defaults to true in Base UI's Button primitive, which
+            // warns ("expected a native <button>...") whenever the
+            // rendered element isn't one. See employee-documents-
+            // sheet.tsx's download button for the same fix.
+            nativeButton={false}
+            render={
+              <a
+                href={`/api/payroll-runs/${runId}/payslips/${row.original.membershipId}${
+                  companyId ? `?companyId=${companyId}` : ""
+                }`}
+              />
+            }
+          >
+            <DownloadIcon data-icon="inline-start" />
+            Download PDF
+          </Button>
+        ),
+      },
+    ],
+    [runId, companyId]
+  )
+
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const table = useReactTable({
+    data: payslips,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+  })
+
+  // Kept below the hooks: an early return above them would change the hook
+  // call order between the released and not-yet-released states.
   if (status !== "released") {
     return (
       <p className="p-4 text-sm text-muted-foreground">
@@ -40,60 +93,19 @@ export function PayrollRunPayslipsTab({ runId, status, companyId }: PayrollRunPa
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border">
-      <Table>
-        <TableHeader className="bg-muted">
-          <TableRow>
-            <TableHead>Employee</TableHead>
-            <TableHead>Net Pay</TableHead>
-            <TableHead />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {isPending ? (
-            <TableRow>
-              <TableCell colSpan={3} className="h-24 text-center text-muted-foreground">
-                Loading…
-              </TableCell>
-            </TableRow>
-          ) : payslips.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={3} className="h-24 text-center text-muted-foreground">
-                No payslips found.
-              </TableCell>
-            </TableRow>
-          ) : (
-            payslips.map((payslip) => (
-              <TableRow key={payslip.membershipId}>
-                <TableCell className="font-medium">{payslip.employeeName}</TableCell>
-                <TableCell>{formatMinorUnits(payslip.netPayMinorUnits)}</TableCell>
-                <TableCell>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    // Rendered as an <a>, not a real <button> — nativeButton
-                    // defaults to true in Base UI's Button primitive, which
-                    // warns ("expected a native <button>...") whenever the
-                    // rendered element isn't one. See employee-documents-
-                    // sheet.tsx's download button for the same fix.
-                    nativeButton={false}
-                    render={
-                      <a
-                        href={`/api/payroll-runs/${runId}/payslips/${payslip.membershipId}${
-                          companyId ? `?companyId=${companyId}` : ""
-                        }`}
-                      />
-                    }
-                  >
-                    <DownloadIcon data-icon="inline-start" />
-                    Download PDF
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
-    </div>
+    // No toolbar and no pagination on this tab — the endpoint returns every
+    // payslip for the run in one unpaged array.
+    <ResponsiveDataTable
+      table={table}
+      columns={columns}
+      isPending={isPending}
+      emptyMessage="No payslips found."
+      mobileCard={{
+        // Two data columns only, so the employee is the headline and net pay is
+        // the single labelled meta row; the download button pins top-right.
+        title: "employee",
+        actions: "actions",
+      }}
+    />
   )
 }

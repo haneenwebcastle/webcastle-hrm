@@ -170,6 +170,21 @@ export function AttendanceCalendar({
   for (let d = 1; d <= daysInMonth; d++) cells.push(d)
   while (cells.length % 7 !== 0) cells.push(null)
 
+  // Rows for the below-md agenda list (see the render below for why this
+  // component gets a plain responsive swap rather than a Calendar/List Tabs
+  // toggle). Read off the same entriesByDate map the grid uses, so this adds
+  // no query — days the grid had nothing to say about are skipped instead of
+  // producing empty rows. "Nothing to say" is exactly the dot config having
+  // no label: the future/no_shift states render as a bare em dash in a cell,
+  // which as a full-width row would be noise.
+  const agendaDays: { key: string; day: number; entry: AttendanceCalendarEntry }[] = []
+  for (let d = 1; d <= daysInMonth; d++) {
+    const key = dateKey(year, month, d)
+    const entry = entriesByDate.get(key)
+    if (!entry || !attendanceCalendarDotConfig(entry.status).label) continue
+    agendaDays.push({ key, day: d, entry })
+  }
+
   const selectedEntry = selectedDate ? entriesByDate.get(selectedDate) : undefined
 
   const closeDialog = () => {
@@ -242,70 +257,131 @@ export function AttendanceCalendar({
       ) : isPending ? (
         <p className="py-12 text-center text-sm text-muted-foreground">Loading…</p>
       ) : (
-        <div className="grid grid-cols-7 gap-1">
-          {WEEKDAY_LABELS.map((label) => (
-            <div key={label} className="pb-1 text-center text-xs font-medium text-muted-foreground">
-              {label}
-            </div>
-          ))}
-          {cells.map((day, index) => {
-            if (day === null) {
-              return <div key={`blank-${index}`} />
-            }
-            const key = dateKey(year, month, day)
-            const entry = entriesByDate.get(key)
-            const dot = entry ? attendanceCalendarDotConfig(entry.status) : undefined
-            const label = entry
-              ? entry.status === "on_leave" && entry.leaveTypeName
-                ? entry.leaveTypeName
-                : dot?.label
-              : undefined
-            // Same visual language as shift-schedule-calendar.tsx's cells
-            // (day number, then stacked small-text lines) — this component
-            // just has two extra concepts the shift calendar doesn't (a
-            // sandwich-LOP flag and an HR manual-override flag), which get
-            // their own stacked lines/inline icon rather than a different UI
-            // paradigm (the dot-indicator style from the prior pass).
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setSelectedDate(key)}
-                className={cn(
-                  // bg-muted/60 used to sit directly on the page's near-black
-                  // --background (this grid isn't inside a Card, unlike most
-                  // other surfaces), and --muted itself (oklch 0.269 in dark
-                  // mode) is quite a bit lighter than --background (0.145) —
-                  // so at 60% opacity a neutral cell blended to roughly the
-                  // same lightness as a Card (0.205), popping out as a
-                  // visible "slate" square against the surrounding
-                  // near-black page. Dropping to /15 (and a lighter hover)
-                  // keeps cells reading as "black, barely lit" instead.
-                  "flex min-h-16 flex-col gap-0.5 rounded-md border p-1.5 text-left text-xs transition-colors hover:bg-muted/25",
-                  dot?.muted && "bg-muted/15",
-                  (entry?.status === "absent" || entry?.status === "lop") &&
-                    "border-red-400 dark:border-red-700"
-                )}
-                title={entry?.status}
-              >
-                <span className="flex items-center justify-between gap-1 font-medium">
-                  {day}
-                  {entry?.isManualOverride && (
-                    <PencilIcon className="size-2.5 shrink-0 text-muted-foreground" aria-label="Manually overridden" />
+        <>
+          {/* Agenda list, below md only — a plain responsive swap rather than
+              the Calendar/List Tabs toggle holidays-table.tsx uses. Two of
+              this component's three call sites already wrap it in tabs of
+              their own (AttendanceSelfView's Calendar/Table pair and
+              employee-detail-tabs.tsx's Attendance panel), and a second
+              TabsList nested inside a "Calendar" tab reads as a bug rather
+              than an option. Nobody would deliberately choose a 7-column
+              grid at 375px either — ~45px per cell can't render a status
+              label at all — and every day here stays tappable, so the
+              toggle would buy nothing. */}
+          <div className="md:hidden">
+            {agendaDays.length === 0 ? (
+              <p className="py-12 text-center text-sm text-muted-foreground">
+                No attendance recorded for {MONTH_LABELS[month]} {year}.
+              </p>
+            ) : (
+              <div className="divide-y overflow-hidden rounded-md border">
+                {agendaDays.map(({ key, day, entry }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setSelectedDate(key)}
+                    className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/25"
+                    title={entry.status}
+                  >
+                    <span className="flex w-9 shrink-0 flex-col items-center leading-tight">
+                      <span className="text-sm font-medium">{day}</span>
+                      <span className="text-[10px] text-muted-foreground">
+                        {WEEKDAY_LABELS[new Date(year, month, day).getDay()]}
+                      </span>
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <AttendanceCalendarStatusBadge status={entry.status} />
+                        {entry.status === "on_leave" && entry.leaveTypeName && (
+                          <span className="min-w-0 truncate text-xs text-muted-foreground">
+                            {entry.leaveTypeName}
+                          </span>
+                        )}
+                      </span>
+                      {(entry.isSandwichLop || entry.isManualOverride) && (
+                        <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                          {entry.isSandwichLop && <span className="font-medium">(sandwich)</span>}
+                          {entry.isManualOverride && (
+                            <>
+                              <PencilIcon className="size-2.5 shrink-0" aria-label="Manually overridden" />
+                              <span>overridden</span>
+                            </>
+                          )}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="hidden grid-cols-7 gap-1 md:grid">
+            {WEEKDAY_LABELS.map((label) => (
+              <div key={label} className="pb-1 text-center text-xs font-medium text-muted-foreground">
+                {label}
+              </div>
+            ))}
+            {cells.map((day, index) => {
+              if (day === null) {
+                return <div key={`blank-${index}`} />
+              }
+              const key = dateKey(year, month, day)
+              const entry = entriesByDate.get(key)
+              const dot = entry ? attendanceCalendarDotConfig(entry.status) : undefined
+              const label = entry
+                ? entry.status === "on_leave" && entry.leaveTypeName
+                  ? entry.leaveTypeName
+                  : dot?.label
+                : undefined
+              // Same visual language as shift-schedule-calendar.tsx's cells
+              // (day number, then stacked small-text lines) — this component
+              // just has two extra concepts the shift calendar doesn't (a
+              // sandwich-LOP flag and an HR manual-override flag), which get
+              // their own stacked lines/inline icon rather than a different UI
+              // paradigm (the dot-indicator style from the prior pass).
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setSelectedDate(key)}
+                  className={cn(
+                    // bg-muted/60 used to sit directly on the page's near-black
+                    // --background (this grid isn't inside a Card, unlike most
+                    // other surfaces), and --muted itself (oklch 0.269 in dark
+                    // mode) is quite a bit lighter than --background (0.145) —
+                    // so at 60% opacity a neutral cell blended to roughly the
+                    // same lightness as a Card (0.205), popping out as a
+                    // visible "slate" square against the surrounding
+                    // near-black page. Dropping to /15 (and a lighter hover)
+                    // keeps cells reading as "black, barely lit" instead.
+                    "flex min-h-16 flex-col gap-0.5 rounded-md border p-1.5 text-left text-xs transition-colors hover:bg-muted/25",
+                    dot?.muted && "bg-muted/15",
+                    (entry?.status === "absent" || entry?.status === "lop") &&
+                      "border-red-400 dark:border-red-700"
                   )}
-                </span>
-                {label ? (
-                  <span className={cn("truncate", dot?.textClassName)}>{label}</span>
-                ) : (
-                  <span className="text-muted-foreground">—</span>
-                )}
-                {entry?.isSandwichLop && (
-                  <span className="text-[10px] font-medium text-muted-foreground">(sandwich)</span>
-                )}
-              </button>
-            )
-          })}
-        </div>
+                  title={entry?.status}
+                >
+                  <span className="flex items-center justify-between gap-1 font-medium">
+                    {day}
+                    {entry?.isManualOverride && (
+                      <PencilIcon className="size-2.5 shrink-0 text-muted-foreground" aria-label="Manually overridden" />
+                    )}
+                  </span>
+                  {label ? (
+                    <span className={cn("truncate", dot?.textClassName)}>{label}</span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                  {entry?.isSandwichLop && (
+                    <span className="text-[10px] font-medium text-muted-foreground">(sandwich)</span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </>
       )}
 
       <Dialog

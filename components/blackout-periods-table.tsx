@@ -4,7 +4,6 @@ import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  flexRender,
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
@@ -27,15 +26,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { ListToolbar } from "@/components/ui/list-toolbar"
+import { ResponsiveDataTable } from "@/components/ui/responsive-data-table"
+import { TablePagination } from "@/components/ui/table-pagination"
 import { BlackoutPeriodFormDialog } from "@/components/blackout-period-form-dialog"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 
 interface BlackoutPeriodsTableProps {
   initialCompanyId?: string
@@ -194,85 +188,46 @@ export function BlackoutPeriodsTable({ initialCompanyId, canManage }: BlackoutPe
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {canManage && (
-          <Button size="sm" onClick={() => setDialogState({ mode: "create" })}>
-            <PlusIcon data-icon="inline-start" />
-            Add Blackout Period
-          </Button>
-        )}
-      </div>
+      {/* This screen has no search box, so the toolbar is the Add button alone —
+          `items-end` keeps it right-aligned the way the old justify-end row was. */}
+      <ListToolbar
+        className="items-end"
+        action={
+          canManage && (
+            <Button size="sm" onClick={() => setDialogState({ mode: "create" })}>
+              <PlusIcon data-icon="inline-start" />
+              Add Blackout Period
+            </Button>
+          )
+        }
+      />
 
-      <div
-        className={`overflow-hidden rounded-lg border transition-opacity ${
-          isFetching && !isPending ? "opacity-60" : ""
-        }`}
-      >
-        <Table>
-          <TableHeader className="bg-muted">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-                  Loading…
-                </TableCell>
-              </TableRow>
-            ) : table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center">
-                  No blackout periods found.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      <ResponsiveDataTable
+        table={table}
+        columns={columns}
+        isPending={isPending}
+        isFetching={isFetching}
+        emptyMessage="No blackout periods found."
+        mobileCard={{
+          title: "name",
+          // A blackout period's date range is half of its identity (names like
+          // "Year-end freeze" recur), and the "→" range is self-labelling.
+          subtitle: "range",
+          actions: "actions",
+          // Scope's two badges (department + leave type) stay as meta — they're
+          // what tells two same-named periods apart.
+        }}
+      />
 
-      <div className="flex items-center justify-between">
-        <div className="text-sm text-muted-foreground">
-          Page {data?.page ?? page} of {totalPages} ({total} total)
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page <= 1}
-            onClick={() => pushParams({ page: String(page - 1) })}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page >= totalPages}
-            onClick={() => pushParams({ page: String(page + 1) })}
-          >
-            Next
-          </Button>
-        </div>
-      </div>
+      {/* `page` here is the URL param rather than `data?.page`, so Previous /
+          Next stay in step with the URL that drives the query even while a
+          page transition is still in flight. */}
+      <TablePagination
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        onPageChange={(p) => pushParams({ page: String(p) })}
+      />
 
       {dialogState && (
         <BlackoutPeriodFormDialog

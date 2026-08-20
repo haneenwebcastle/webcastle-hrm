@@ -325,7 +325,7 @@ export function EmployeeProfileSheet({
         <div className="flex flex-1 scrollbar-thin flex-col gap-4 overflow-y-auto px-6 pt-4 pb-6">
           {tab === "personal" && (
             <>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-3">
                   <Label>Gender</Label>
                   <Select
@@ -364,7 +364,7 @@ export function EmployeeProfileSheet({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-3">
                   <Label>Marital status</Label>
                   <Select
@@ -407,7 +407,7 @@ export function EmployeeProfileSheet({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-3">
                   <Label htmlFor="profile-experience">Experience (years)</Label>
                   <Input
@@ -440,7 +440,7 @@ export function EmployeeProfileSheet({
                   onChange={(e) => setAddress(e.target.value)}
                 />
               </div>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="flex flex-col gap-3">
                   <Label htmlFor="profile-city">City</Label>
                   <Input
@@ -478,7 +478,7 @@ export function EmployeeProfileSheet({
                   onChange={(e) => setCountry(e.target.value)}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-3">
                   <Label htmlFor="profile-ec-name">
                     Emergency contact name
@@ -520,7 +520,7 @@ export function EmployeeProfileSheet({
           )}
           {tab === "employment" && (
             <>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-3">
                   <Label htmlFor="profile-joining-date">Joining date</Label>
                   <Input
@@ -541,7 +541,7 @@ export function EmployeeProfileSheet({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-3">
                   <Label htmlFor="profile-work-phone">Work phone</Label>
                   <Input
@@ -591,7 +591,7 @@ export function EmployeeProfileSheet({
                   </Select>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-3">
                   <Label>Employment type</Label>
                   <Select

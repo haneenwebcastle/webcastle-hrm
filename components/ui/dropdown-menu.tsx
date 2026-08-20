@@ -30,8 +30,14 @@ function DropdownMenuContent({
     MenuPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset"
   >) {
+  // container={document.body}: identical fix and identical reasoning to
+  // ui/select.tsx's SelectContent — see that comment. Matters here too: most
+  // table row action menus AND several dialogs (role-form-sheet.tsx's
+  // reassign/duplicate menu, holiday-calendars-table's actions cell, etc.)
+  // render a DropdownMenu, and any of those opened from inside a Dialog hit
+  // this same mis-anchored-popup bug.
   return (
-    <MenuPrimitive.Portal>
+    <MenuPrimitive.Portal container={typeof document !== "undefined" ? document.body : undefined}>
       <MenuPrimitive.Positioner
         className="isolate z-50 outline-none"
         align={align}

@@ -175,10 +175,10 @@ export function PayrollHistoryTable({
             <TableRow>
               <TableHead>Period</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Employees</TableHead>
-              <TableHead>Gross</TableHead>
-              <TableHead>Deductions</TableHead>
-              <TableHead>Net</TableHead>
+              <TableHead className="text-right">Employees</TableHead>
+              <TableHead className="text-right">Gross</TableHead>
+              <TableHead className="text-right">Deductions</TableHead>
+              <TableHead className="text-right">Net</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -195,10 +195,10 @@ export function PayrollHistoryTable({
                   <TableCell>
                     <PayrollRunStatusBadge status={entry.status} />
                   </TableCell>
-                  <TableCell>{entry.employeeCount}</TableCell>
-                  <TableCell>{formatMinorUnits(entry.totalGrossEarningsMinorUnits)}</TableCell>
-                  <TableCell>{formatMinorUnits(entry.totalDeductionsMinorUnits)}</TableCell>
-                  <TableCell>{formatMinorUnits(entry.totalNetPayMinorUnits)}</TableCell>
+                  <TableCell className="text-right">{entry.employeeCount}</TableCell>
+                  <TableCell className="text-right">{formatMinorUnits(entry.totalGrossEarningsMinorUnits)}</TableCell>
+                  <TableCell className="text-right">{formatMinorUnits(entry.totalDeductionsMinorUnits)}</TableCell>
+                  <TableCell className="text-right">{formatMinorUnits(entry.totalNetPayMinorUnits)}</TableCell>
                 </TableRow>
               ))
             ) : (

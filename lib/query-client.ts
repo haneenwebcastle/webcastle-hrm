@@ -17,6 +17,20 @@ function makeQueryClient(): QueryClient {
     defaultOptions: {
       queries: {
         staleTime: 30 * 1000,
+        // 30 min, up from TanStack's 5-minute default. The default is tuned
+        // for pages that stay mounted; several screens here mount and
+        // unmount query-owning components as you move around — most sharply
+        // the employee detail page, whose Base UI tab panels unmount their
+        // children entirely when you switch tabs (`keepMounted` is false by
+        // design, so no tab pays for data it isn't showing). With the
+        // 5-minute default, coming back to a tab after a short detour meant
+        // the cache entry had already been garbage-collected: a full cold
+        // fetch with a spinner, for data that hadn't changed. Keeping
+        // entries for 30 minutes makes revisits instant while `staleTime`
+        // above still guarantees a background refresh within 30 seconds, so
+        // nothing goes stale on screen — this trades a little memory for
+        // not re-fetching data we already had.
+        gcTime: 30 * 60 * 1000,
         // Server render / prefetch already lets our page-level `redirect()`
         // auth guards throw; a client-side query retry-storming a 4xx
         // (client error — bad auth, bad params, validation failure, etc.)

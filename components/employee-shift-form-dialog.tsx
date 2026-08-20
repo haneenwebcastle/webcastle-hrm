@@ -164,7 +164,7 @@ export function EmployeeShiftFormDialog({
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-3">
               <Label htmlFor="employee-shift-start">Start time</Label>
               <Input
@@ -191,7 +191,7 @@ export function EmployeeShiftFormDialog({
               Crosses midnight (night shift)
             </Badge>
           )}
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="flex flex-col gap-3">
               <Label htmlFor="employee-shift-break">Break (min)</Label>
               <Input

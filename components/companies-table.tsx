@@ -4,7 +4,6 @@ import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  flexRender,
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
@@ -28,14 +27,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Label } from "@/components/ui/label"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { ListToolbar } from "@/components/ui/list-toolbar"
+import { ResponsiveDataTable } from "@/components/ui/responsive-data-table"
+import { TablePagination } from "@/components/ui/table-pagination"
 import { CompanyFormSheet } from "@/components/company-form-sheet"
 import { SearchInput } from "@/components/search-input"
 
@@ -236,14 +230,29 @@ export function CompaniesTable({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+      <ListToolbar
+        search={
           <SearchInput
             initialValue={initialSearch}
             placeholder="Search by name or prefix"
             aria-label="Search companies"
           />
-          <Label htmlFor="show-inactive" className="ml-2 flex items-center gap-2 text-sm whitespace-nowrap shrink-0">
+        }
+        action={
+          canCreate && (
+            <Button size="sm" onClick={() => setSheetState({ mode: "create" })}>
+              <PlusIcon data-icon="inline-start" />
+              Add Company
+            </Button>
+          )
+        }
+        activeFilterCount={initialShowInactive ? 1 : 0}
+        onClearFilters={() => pushParams({ isActive: undefined, page: undefined })}
+        filters={
+          // No ml-2 here: this used to sit inline after the search input and
+          // needed spacing from it. It's now the first item in ListToolbar's own
+          // filter row, where a left margin just reads as misalignment.
+          <Label htmlFor="show-inactive" className="flex items-center gap-2 text-sm whitespace-nowrap shrink-0">
             <Checkbox
               id="show-inactive"
               checked={initialShowInactive}
@@ -253,85 +262,37 @@ export function CompaniesTable({
             />
             Show inactive
           </Label>
-        </div>
-        {canCreate && (
-          <Button size="sm" onClick={() => setSheetState({ mode: "create" })}>
-            <PlusIcon data-icon="inline-start" />
-            Add Company
-          </Button>
-        )}
-      </div>
+        }
+      />
 
-      <div
-        className={`overflow-hidden rounded-lg border transition-opacity ${
-          isFetching && !isPending ? "opacity-60" : ""
-        }`}
-      >
-        <Table>
-          <TableHeader className="bg-muted">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-                  Loading…
-                </TableCell>
-              </TableRow>
-            ) : table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center">
-                  No companies found.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      <ResponsiveDataTable
+        table={table}
+        columns={columns}
+        isPending={isPending}
+        isFetching={isFetching}
+        emptyMessage="No companies found."
+        mobileCard={{
+          title: "name",
+          // Prefix is the company's short code — the secondary identifier
+          // people actually use to tell two similarly named companies apart.
+          subtitle: "prefix",
+          actions: "actions",
+          // The logo column is a decorative avatar with a `() => null` header,
+          // so as a meta row it would be an unlabelled image; the card's title
+          // already names the company.
+          hidden: ["logo"],
+        }}
+      />
 
-      <div className="flex items-center justify-between">
-        <div className="text-sm text-muted-foreground">
-          Page {data?.page ?? page} of {totalPages} ({total} total)
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page <= 1}
-            onClick={() => pushParams({ page: String(page - 1) })}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page >= totalPages}
-            onClick={() => pushParams({ page: String(page + 1) })}
-          >
-            Next
-          </Button>
-        </div>
-      </div>
+      {/* `page` here is the URL param rather than `data?.page`, so Previous /
+          Next stay in step with the URL that drives the query even while a
+          page transition is still in flight. */}
+      <TablePagination
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        onPageChange={(p) => pushParams({ page: String(p) })}
+      />
 
       {sheetState && (
         <CompanyFormSheet

@@ -127,34 +127,14 @@ export default async function EmployeesPage({
   ])
 
   const canCreate = user.isSuperAdmin || user.permissions.includes("employees.create")
-  const canEdit = user.isSuperAdmin || user.permissions.includes("employees.edit")
-  const canAssign = user.isSuperAdmin || user.permissions.includes("employees.assign")
-  const canManageDirect = user.isSuperAdmin || user.permissions.includes("employees.edit")
+  // Row-level actions were trimmed down to "View Details" + "Remove
+  // membership" (everything else — edit name/profile/organization, assign
+  // role, set status, manage companies, documents, shift & schedule,
+  // salary, bank details, direct/effective permissions — moved to the
+  // employee detail page's own tabs, which compute their own permission
+  // flags server-side; see app/dashboard/employees/[id]/page.tsx). Only
+  // "delete" is still needed here for the list's own dropdown item.
   const canDelete = user.isSuperAdmin || user.permissions.includes("employees.delete")
-  // Documents (task #68) reuse the pre-existing, previously-unused
-  // "documents" permission module key — see employee-document.routes.ts's
-  // comment — rather than employees.* keys, since a company may want to
-  // grant/withhold document access independently of general employee edit
-  // rights (e.g. an HR assistant who can view profiles but not ID proofs).
-  const canViewDocuments = user.isSuperAdmin || user.permissions.includes("documents.view")
-  const canUploadDocuments = user.isSuperAdmin || user.permissions.includes("documents.create")
-  const canDeleteDocuments = user.isSuperAdmin || user.permissions.includes("documents.delete")
-  // Shift & Schedule (task #166/#167/#168) — gated on "shifts.assign" since
-  // it's the same permission that already governs assigning a shift to an
-  // employee at all (see module-registry.ts's "shifts" entry); viewing the
-  // derived schedule inside the sheet only needs "shifts.view", which every
-  // "shifts.assign" holder also implicitly benefits from having the sheet
-  // open for.
-  const canManageShifts = user.isSuperAdmin || user.permissions.includes("shifts.assign")
-  // Salary assignment (Payroll module, task #16) — gated on the
-  // SalaryStructure catalog's own module keys, not employees.*: "assign" is
-  // its own action on that module (same convention as shifts.assign/
-  // work_types.assign — see
-  // employee-salary-assignment.routes.ts's header comment), so a role can
-  // view/reassign employees' salary structures independently of general
-  // employee edit rights.
-  const canViewSalary = user.isSuperAdmin || user.permissions.includes("salary_structures.view")
-  const canManageSalary = user.isSuperAdmin || user.permissions.includes("salary_structures.assign")
 
   return (
     <>
@@ -167,16 +147,7 @@ export default async function EmployeesPage({
             currentEmployeeId={user.id}
             isSuperAdmin={user.isSuperAdmin}
             canCreate={canCreate}
-            canEdit={canEdit}
-            canAssign={canAssign}
-            canManageDirect={canManageDirect}
             canDelete={canDelete}
-            canViewDocuments={canViewDocuments}
-            canUploadDocuments={canUploadDocuments}
-            canDeleteDocuments={canDeleteDocuments}
-            canManageShifts={canManageShifts}
-            canViewSalary={canViewSalary}
-            canManageSalary={canManageSalary}
           />
         </HydrationBoundary>
       </div>

@@ -84,8 +84,12 @@ function ComboboxContent({
   ...props
 }: ComboboxPrimitive.Popup.Props &
   Pick<ComboboxPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
+  // container={document.body}: identical fix and identical reasoning to
+  // ui/select.tsx's SelectContent — see that comment. This one matters just as
+  // much: department-form-dialog.tsx, employee-org-sheet.tsx, and
+  // employee-group-form-dialog.tsx all use this Combobox inside a Dialog.
   return (
-    <ComboboxPrimitive.Portal>
+    <ComboboxPrimitive.Portal container={typeof document !== "undefined" ? document.body : undefined}>
       <ComboboxPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}

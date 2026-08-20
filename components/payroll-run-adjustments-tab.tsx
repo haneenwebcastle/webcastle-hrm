@@ -2,6 +2,11 @@
 
 import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  getCoreRowModel,
+  useReactTable,
+  type ColumnDef,
+} from "@tanstack/react-table"
 import { toast } from "sonner"
 import { EllipsisVerticalIcon, PlusIcon } from "lucide-react"
 
@@ -20,14 +25,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { ResponsiveDataTable } from "@/components/ui/responsive-data-table"
 
 const TYPE_LABELS: Record<string, string> = {
   bonus: "Bonus",
@@ -82,28 +80,116 @@ export function PayrollRunAdjustmentsTab({
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: payrollAdjustmentKeys.all })
 
-  const handleDelete = async (adjustment: PayrollAdjustment) => {
-    const confirmed = await confirm({
-      title: `Delete "${adjustment.label}"?`,
-      description: "This can't be undone.",
-      confirmLabel: "Delete",
-      variant: "destructive",
-    })
-    if (!confirmed) return
-    const result = await deleteMutation.mutateAsync(adjustment.id)
-    if ("error" in result) {
-      if (result.statusCode === 409) {
-        toast.error("This period's payroll run is already approved or released and can't be changed.")
-      } else {
-        toast.error(result.error)
+  // useCallback so the columns useMemo below has a stable dependency, same
+  // shape as employees-table.tsx / work-types-table.tsx.
+  const handleDelete = React.useCallback(
+    async (adjustment: PayrollAdjustment) => {
+      const confirmed = await confirm({
+        title: `Delete "${adjustment.label}"?`,
+        description: "This can't be undone.",
+        confirmLabel: "Delete",
+        variant: "destructive",
+      })
+      if (!confirmed) return
+      const result = await deleteMutation.mutateAsync(adjustment.id)
+      if ("error" in result) {
+        if (result.statusCode === 409) {
+          toast.error("This period's payroll run is already approved or released and can't be changed.")
+        } else {
+          toast.error(result.error)
+        }
+        return
       }
-      return
-    }
-    toast.success("Adjustment deleted")
-    await invalidate()
-  }
+      toast.success("Adjustment deleted")
+      await invalidate()
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deleteMutation]
+  )
+
+  const columns = React.useMemo<ColumnDef<PayrollAdjustment>[]>(
+    () => [
+      {
+        id: "employee",
+        header: "Employee",
+        cell: ({ row }) => (
+          <span className="font-medium">
+            {nameByMembershipId.get(row.original.membershipId) ?? row.original.membershipId}
+          </span>
+        ),
+      },
+      {
+        id: "type",
+        header: "Type",
+        cell: ({ row }) => TYPE_LABELS[row.original.type] ?? row.original.type,
+      },
+      {
+        id: "label",
+        header: "Label",
+        cell: ({ row }) => row.original.label,
+      },
+      {
+        id: "amount",
+        // String header, right-alignment on the cell — a function header would
+        // leave this currency figure unlabelled in the mobile card, and "some
+        // amount" with no label is worse than a slightly plainer <th>.
+        header: "Amount",
+        cell: ({ row }) => (
+          <div className="text-right">{formatMinorUnits(row.original.amountMinorUnits)}</div>
+        ),
+      },
+      {
+        id: "taxable",
+        header: "Taxable",
+        cell: ({ row }) => (
+          <Badge variant={row.original.taxable ? "default" : "secondary"}>
+            {row.original.taxable ? "Yes" : "No"}
+          </Badge>
+        ),
+      },
+      {
+        id: "actions",
+        cell: ({ row }) => {
+          const adjustment = row.original
+          if (!canMutate) return null
+          return (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button variant="ghost" size="icon" className="text-muted-foreground" />}
+              >
+                <EllipsisVerticalIcon />
+                <span className="sr-only">Open menu</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-40">
+                <DropdownMenuItem
+                  disabled={frozen}
+                  onClick={() => setDialogState({ mode: "edit", adjustment })}
+                >
+                  Edit
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={frozen}
+                  onClick={() => void handleDelete(adjustment)}
+                >
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
+        },
+      },
+    ],
+    [nameByMembershipId, canMutate, frozen, handleDelete]
+  )
 
   const items = data?.items ?? []
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const table = useReactTable({
+    data: items,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+  })
 
   if (isError) {
     return (
@@ -115,7 +201,11 @@ export function PayrollRunAdjustmentsTab({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
+      {/* Stacks below sm: the blurb and the Add button share ~343px on a phone
+          otherwise, and `justify-between` shrinks the button rather than
+          wrapping the text. No ListToolbar here — this tab has no search or
+          filter row for one to hold. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
         <p className="text-sm text-muted-foreground">
           Bonuses, incentives, reimbursements, and deductions for this period, applied at calculate time.
         </p>
@@ -134,78 +224,25 @@ export function PayrollRunAdjustmentsTab({
         )}
       </div>
 
-      <div className="overflow-hidden rounded-lg border">
-        <Table>
-          <TableHeader className="bg-muted">
-            <TableRow>
-              <TableHead>Employee</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Label</TableHead>
-              <TableHead>Amount</TableHead>
-              <TableHead>Taxable</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <TableRow>
-                <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-                  Loading…
-                </TableCell>
-              </TableRow>
-            ) : items.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-                  No adjustments for this period.
-                </TableCell>
-              </TableRow>
-            ) : (
-              items.map((adjustment) => (
-                <TableRow key={adjustment.id}>
-                  <TableCell className="font-medium">
-                    {nameByMembershipId.get(adjustment.membershipId) ?? adjustment.membershipId}
-                  </TableCell>
-                  <TableCell>{TYPE_LABELS[adjustment.type] ?? adjustment.type}</TableCell>
-                  <TableCell>{adjustment.label}</TableCell>
-                  <TableCell>{formatMinorUnits(adjustment.amountMinorUnits)}</TableCell>
-                  <TableCell>
-                    <Badge variant={adjustment.taxable ? "default" : "secondary"}>
-                      {adjustment.taxable ? "Yes" : "No"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    {canMutate && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={<Button variant="ghost" size="icon" className="text-muted-foreground" />}
-                        >
-                          <EllipsisVerticalIcon />
-                          <span className="sr-only">Open menu</span>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-40">
-                          <DropdownMenuItem
-                            disabled={frozen}
-                            onClick={() => setDialogState({ mode: "edit", adjustment })}
-                          >
-                            Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            variant="destructive"
-                            disabled={frozen}
-                            onClick={() => void handleDelete(adjustment)}
-                          >
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      {/* No TablePagination: this list is fetched with `limit: 100` in one go
+          (see listParams above) and has no page state to drive one. */}
+      <ResponsiveDataTable
+        table={table}
+        columns={columns}
+        isPending={isPending}
+        emptyMessage="No adjustments for this period."
+        mobileCard={{
+          // Adjustments are read "who got what", so the employee is the
+          // headline and the adjustment's own label is the second line.
+          title: "employee",
+          subtitle: "label",
+          actions: "actions",
+          // Amount stays a labelled meta row rather than a headline figure —
+          // one card can hold several adjustments' worth of context and
+          // label:value keeps the currency string on its own line.
+          meta: ["type", "amount", "taxable"],
+        }}
+      />
 
       {dialogState && (
         <PayrollAdjustmentFormDialog

@@ -154,7 +154,7 @@ export function EmployeeBankDetailsSheet({
         <div className="scrollbar-thin flex flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6">
           {!isEditing ? (
             <div className="flex flex-col gap-3 rounded-lg border p-3">
-              <div className="grid grid-cols-2 gap-4 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                 <div>
                   <p className="text-xs text-muted-foreground">Bank name</p>
                   <p>{membership.employeeBankName ?? "—"}</p>
@@ -176,7 +176,7 @@ export function EmployeeBankDetailsSheet({
                   <p>{membership.employeeBankCity ?? "—"}</p>
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-4 border-t pt-3 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t pt-3 text-sm">
                 <div>
                   <p className="text-xs text-muted-foreground">Account number</p>
                   <p className="font-mono">
@@ -235,7 +235,7 @@ export function EmployeeBankDetailsSheet({
             </div>
           ) : (
             <div className="flex flex-col gap-3 rounded-lg border p-3">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="bank-name">Bank name</Label>
                   <Input id="bank-name" maxLength={150} value={bankName} onChange={(e) => setBankName(e.target.value)} />
@@ -250,7 +250,7 @@ export function EmployeeBankDetailsSheet({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="bank-country">Country</Label>
                   <Input
@@ -283,7 +283,7 @@ export function EmployeeBankDetailsSheet({
                   onChange={(e) => setBankAccountNumber(e.target.value)}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="bank-code1">Bank code 1</Label>
                   <Input

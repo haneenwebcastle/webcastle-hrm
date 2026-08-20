@@ -154,4 +154,133 @@
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
     background-color: var(--muted-foreground);
   }
+
+  /* ── Mobile / responsive utilities ────────────────────────────────────────
+     Added 2026-08-17 alongside the responsive system pass. These are utilities
+     rather than per-component classes because each one is needed by several
+     unrelated components, and duplicating the raw CSS (especially the
+     `env(safe-area-inset-*)` and `-webkit-overflow-scrolling` bits) is exactly
+     how those get subtly wrong in one place and not another. */
+
+  /* Fully hides a scrollbar while keeping the element scrollable. For short
+     horizontal strips — tab bars, filter chip rows, table column overflow —
+     where a visible scrollbar reads as a rendering artifact rather than an
+     affordance. Do NOT use this on tall vertical panes: there, the scrollbar
+     is the only cue that content continues below the fold. Use
+     `.scrollbar-thin` for those instead. */
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Momentum scrolling for horizontally scrollable regions on iOS. Without
+     this, a table's horizontal overflow scrolls in a stiff, non-native way
+     that reads as jank on an iPhone. */
+  .touch-scroll-x {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+
+  /* Bottom padding that clears the iOS home-bar / Android gesture area.
+     Needed on anything anchored to the bottom of the viewport — mobile sheet
+     footers, sticky action bars — otherwise the primary action button sits
+     underneath the system gesture strip and is very hard to tap. Falls back to
+     0 on devices/browsers with no safe-area support, so it's inert on desktop. */
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  /* Same idea as .pb-safe but additive on top of existing padding, for cases
+     where the element already needs its own breathing room (a sheet footer
+     with p-4 that must ALSO clear the home bar). */
+  .pb-safe-offset-4 {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Opt-in ≥44px hit target, for the handful of controls that need it in a
+     context the blanket rule below deliberately doesn't cover. */
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* ── Touch-device target sizing ──────────────────────────────────────────────
+   Every size variant in this design system is 24–36px tall. That's a
+   deliberate, correct choice for a dense desktop admin UI, and it's also below
+   the 44px iOS HIG / WCAG 2.5.5 touch target (and, for the `xs`/`icon-xs`
+   24px variants, right at the floor of WCAG 2.2's 2.5.8 AA minimum).
+
+   Two ways to fix that. The tempting one is an invisible expanded hit area via
+   a pseudo-element, since it leaves the painted size untouched — but on a
+   toolbar of adjacent icon buttons (`gap-1` = 4px, which this app uses in
+   table row actions, calendar month nav, and the rotating-shift reorder
+   controls) neighbouring 44px hit areas would overlap by ~4-8px and whichever
+   sits later in the DOM silently swallows taps meant for the other. Invisible
+   *wrong-button* taps are a worse bug than a small button.
+
+   So instead the real box grows, but ONLY on genuinely touch-primary devices.
+   Layout reflows, so nothing overlaps, and `(hover: none) and (pointer:
+   coarse)` excludes every desktop browser and every hybrid laptop with a
+   trackpad — desktop density is bit-for-bit unchanged. Targeted by `data-slot`
+   because the primitives already stamp those attributes, which means this
+   applies everywhere at once without touching 149 component files.
+
+   Note `min-height`, not `height`: the variants set explicit `h-*`, and
+   min-height wins over height without needing `!important` per rule. */
+@media (hover: none) and (pointer: coarse) {
+  [data-slot="button"],
+  [data-slot="select-trigger"],
+  [data-slot="combobox-input"] {
+    min-height: 44px;
+  }
+
+  /* Icon-only buttons are square, so they need the width too or they end up
+     44px tall and 28px wide — a tall thin sliver that's no easier to hit. */
+  [data-slot="button"]:is(.size-6, .size-7, .size-8, .size-9) {
+    min-width: 44px;
+  }
+
+  /* Menu/list rows: full-width already, so height alone is enough.
+     sidebar-menu-button deliberately excluded (2026-08-17, feedback) — the nav
+     rail's whole visual identity is its compact GitLab-style row height
+     (h-7/28px, see sidebarMenuButtonVariants), and the mobile drawer is
+     already a full-width Sheet, so a tap has the full row width regardless of
+     its height. Growing every row to 44px roughly doubled the sidebar's
+     spacing on mobile and made it look like a different, less dense app than
+     the desktop rail right next to it. */
+  [data-slot="dropdown-menu-item"],
+  [data-slot="dropdown-menu-checkbox-item"],
+  [data-slot="dropdown-menu-radio-item"],
+  [data-slot="dropdown-menu-sub-trigger"],
+  [data-slot="select-item"],
+  [data-slot="combobox-item"] {
+    min-height: 44px;
+  }
+
+  /* Tab triggers sit inside a TabsList with a fixed h-8; raising the trigger
+     alone would overflow its parent, so the list grows with it. Scoped via the
+     Tabs ROOT's data-orientation (TabsList itself only carries data-variant —
+     see ui/tabs.tsx, where the vertical case is expressed as
+     `group-data-vertical/tabs:`), so a vertical tab rail is left alone. */
+  [data-orientation="horizontal"] > [data-slot="tabs-list"] {
+    height: auto;
+    min-height: 44px;
+  }
+  [data-slot="tabs-trigger"] {
+    min-height: 38px;
+    padding-inline: 0.75rem;
+  }
+
+  /* Checkboxes stay visually small but get a comfortable tappable wrapper via
+     their label association; the box itself is left alone so it doesn't turn
+     into a 44px square of solid colour. */
+  [data-slot="checkbox"] {
+    outline-offset: 4px;
+  }
 }

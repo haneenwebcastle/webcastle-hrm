@@ -2,8 +2,14 @@
 
 import * as React from "react"
 import { useQuery } from "@tanstack/react-query"
+import {
+  getCoreRowModel,
+  useReactTable,
+  type ColumnDef,
+} from "@tanstack/react-table"
 import { PlusIcon } from "lucide-react"
 
+import type { LeaveTransaction } from "@/lib/api"
 import { leaveBalancesQueryOptions, leaveTransactionsListQueryOptions } from "@/lib/queries/leave-ledger"
 import { leaveTypeOptionsQueryOptions } from "@/lib/queries/leave-types"
 import { membershipsListQueryOptions } from "@/lib/queries/company-memberships"
@@ -30,7 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { ResponsiveDataTable } from "@/components/ui/responsive-data-table"
 
 interface LeaveLedgerPanelProps {
   initialCompanyId?: string
@@ -106,7 +112,67 @@ export function LeaveLedgerPanel({ initialCompanyId }: LeaveLedgerPanelProps) {
     enabled: !!selectedEmployee,
   })
 
-  const leaveTypeName = (id: string) => leaveTypeOptions.find((lt) => lt.id === id)?.name ?? "Leave"
+  // useCallback so the `columns` useMemo below doesn't rebuild on every render
+  // just because this closure is re-created.
+  const leaveTypeName = React.useCallback(
+    (id: string) => leaveTypeOptions.find((lt) => lt.id === id)?.name ?? "Leave",
+    [leaveTypeOptions]
+  )
+
+  const columns = React.useMemo<ColumnDef<LeaveTransaction>[]>(
+    () => [
+      {
+        id: "date",
+        header: "Date",
+        cell: ({ row }) => new Date(row.original.createdAt).toLocaleDateString(),
+      },
+      {
+        id: "leaveType",
+        header: "Leave Type",
+        cell: ({ row }) => leaveTypeName(row.original.leaveTypeId),
+      },
+      {
+        id: "entry",
+        header: "Entry",
+        cell: ({ row }) =>
+          TRANSACTION_TYPE_LABELS[row.original.transactionType] ?? row.original.transactionType,
+      },
+      {
+        id: "amount",
+        header: "Amount",
+        cell: ({ row }) => (
+          <span className={row.original.amount < 0 ? "text-destructive" : "text-emerald-600"}>
+            {row.original.amount > 0 ? `+${row.original.amount}` : row.original.amount}
+          </span>
+        ),
+      },
+      {
+        id: "year",
+        header: "Year",
+        cell: ({ row }) => row.original.leaveYear,
+      },
+      {
+        id: "note",
+        header: "Note",
+        cell: ({ row }) => (
+          <div className="max-w-64 truncate text-muted-foreground">{row.original.note ?? "—"}</div>
+        ),
+      },
+    ],
+    [leaveTypeName]
+  )
+
+  // Hooks can't sit behind the `!selectedEmployee` branch below, so the table
+  // instance is built unconditionally — with no employee selected the
+  // transactions query is `enabled: false` and this is simply an empty table
+  // that never renders.
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const table = useReactTable({
+    data: transactions?.items ?? [],
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+    getRowId: (txn) => txn.id,
+  })
 
   return (
     <div className="flex flex-col gap-6">
@@ -204,50 +270,23 @@ export function LeaveLedgerPanel({ initialCompanyId }: LeaveLedgerPanelProps) {
                 </SelectContent>
               </Select>
             </div>
-            <div className="overflow-hidden rounded-lg border">
-              <Table>
-                <TableHeader className="bg-muted">
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Leave Type</TableHead>
-                    <TableHead>Entry</TableHead>
-                    <TableHead>Amount</TableHead>
-                    <TableHead>Year</TableHead>
-                    <TableHead>Note</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {transactionsPending ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-                        Loading…
-                      </TableCell>
-                    </TableRow>
-                  ) : !transactions || transactions.items.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="h-24 text-center">
-                        No ledger entries yet.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    transactions.items.map((txn) => (
-                      <TableRow key={txn.id}>
-                        <TableCell>{new Date(txn.createdAt).toLocaleDateString()}</TableCell>
-                        <TableCell>{leaveTypeName(txn.leaveTypeId)}</TableCell>
-                        <TableCell>{TRANSACTION_TYPE_LABELS[txn.transactionType] ?? txn.transactionType}</TableCell>
-                        <TableCell className={txn.amount < 0 ? "text-destructive" : "text-emerald-600"}>
-                          {txn.amount > 0 ? `+${txn.amount}` : txn.amount}
-                        </TableCell>
-                        <TableCell>{txn.leaveYear}</TableCell>
-                        <TableCell className="max-w-64 truncate text-muted-foreground">
-                          {txn.note ?? "—"}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+            {/* No pagination: the query is fixed at page 1 / `limit: 20` (see
+                above) — narrowing by leave type is how you reach older
+                entries. */}
+            <ResponsiveDataTable
+              table={table}
+              columns={columns}
+              isPending={transactionsPending}
+              emptyMessage="No ledger entries yet."
+              mobileCard={{
+                // "Opening balance" / "Accrual" / "Leave taken" is what tells
+                // two consecutive ledger rows apart — the date and the leave
+                // type both repeat down the column, and the leave type can be
+                // pinned to one value by the filter above.
+                title: "entry",
+                subtitle: "date",
+              }}
+            />
           </div>
         </>
       )}

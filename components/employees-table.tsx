@@ -1,10 +1,10 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  flexRender,
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
@@ -13,7 +13,7 @@ import { toast } from "sonner"
 import { EllipsisVerticalIcon, PlusIcon } from "lucide-react"
 
 import type { CompanyMembershipWithEmployee } from "@/lib/api"
-import { deleteMembershipAction, setMembershipLifecycleAction } from "@/app/dashboard/employees/actions"
+import { deleteMembershipAction } from "@/app/dashboard/employees/actions"
 import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { useConfirm } from "@/components/providers/confirm-provider"
 import { companiesListQueryOptions } from "@/lib/queries/companies"
@@ -31,9 +31,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -43,26 +40,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { ListToolbar } from "@/components/ui/list-toolbar"
+import { ResponsiveDataTable } from "@/components/ui/responsive-data-table"
+import { TablePagination } from "@/components/ui/table-pagination"
 import { SearchInput } from "@/components/search-input"
-import { EmployeeCompanySheet } from "@/components/employee-company-sheet"
-import { EmployeeDirectPermissionsSheet } from "@/components/employee-direct-permissions-sheet"
-import { EmployeeEffectivePermissionsSheet } from "@/components/employee-effective-permissions-sheet"
 import { EmployeeFormSheet } from "@/components/employee-form-sheet"
-import { EmployeeRoleSheet } from "@/components/employee-role-sheet"
-import { EmployeeOrgSheet } from "@/components/employee-org-sheet"
-import { EmployeeProfileSheet } from "@/components/employee-profile-sheet"
-import { EmployeeDocumentsSheet } from "@/components/employee-documents-sheet"
-import { EmployeeShiftSheet } from "@/components/employee-shift-sheet"
-import { EmployeeSalarySheet } from "@/components/employee-salary-sheet"
-import { EmployeeBankDetailsSheet } from "@/components/employee-bank-details-sheet"
 
 interface EmployeesTableProps {
   initialSearch: string
@@ -76,16 +58,7 @@ interface EmployeesTableProps {
   currentEmployeeId: string
   isSuperAdmin: boolean
   canCreate: boolean
-  canEdit: boolean
-  canAssign: boolean
-  canManageDirect: boolean
   canDelete: boolean
-  canViewDocuments: boolean
-  canUploadDocuments: boolean
-  canDeleteDocuments: boolean
-  canManageShifts: boolean
-  canViewSalary: boolean
-  canManageSalary: boolean
 }
 
 const LIFECYCLE_OPTIONS: { value: "active" | "inactive" | "offboarded"; label: string }[] = [
@@ -100,16 +73,7 @@ export function EmployeesTable({
   currentEmployeeId,
   isSuperAdmin,
   canCreate,
-  canEdit,
-  canAssign,
-  canManageDirect,
   canDelete,
-  canViewDocuments,
-  canUploadDocuments,
-  canDeleteDocuments,
-  canManageShifts,
-  canViewSalary,
-  canManageSalary,
 }: EmployeesTableProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -120,29 +84,6 @@ export function EmployeesTable({
     | { mode: "edit"; employee: { id: string; name: string } }
     | null
   >(null)
-  const [roleSheetMembership, setRoleSheetMembership] = React.useState<CompanyMembershipWithEmployee | null>(
-    null
-  )
-  const [orgSheetMembership, setOrgSheetMembership] = React.useState<CompanyMembershipWithEmployee | null>(
-    null
-  )
-  const [profileSheetMembership, setProfileSheetMembership] =
-    React.useState<CompanyMembershipWithEmployee | null>(null)
-  const [documentsSheetMembership, setDocumentsSheetMembership] =
-    React.useState<CompanyMembershipWithEmployee | null>(null)
-  const [shiftSheetMembership, setShiftSheetMembership] =
-    React.useState<CompanyMembershipWithEmployee | null>(null)
-  const [salarySheetMembership, setSalarySheetMembership] =
-    React.useState<CompanyMembershipWithEmployee | null>(null)
-  const [bankDetailsSheetMembership, setBankDetailsSheetMembership] =
-    React.useState<CompanyMembershipWithEmployee | null>(null)
-  const [companySheetTarget, setCompanySheetTarget] = React.useState<
-    { employeeId: string; employeeName: string; employeeEmail: string } | null
-  >(null)
-  const [directSheetMembership, setDirectSheetMembership] =
-    React.useState<CompanyMembershipWithEmployee | null>(null)
-  const [effectiveSheetMembership, setEffectiveSheetMembership] =
-    React.useState<CompanyMembershipWithEmployee | null>(null)
 
   const urlSearch = searchParams.get("search") ?? undefined
   const page = Number(searchParams.get("page") ?? "1")
@@ -295,10 +236,6 @@ export function EmployeesTable({
     return items
   }, [jobRoleOptions, jobRoleSlug])
 
-  const lifecycleMutation = useMutation({
-    mutationFn: (params: { id: string; status: "active" | "inactive" | "offboarded"; companyId: string }) =>
-      setMembershipLifecycleAction(params.id, params.status, params.companyId),
-  })
   const deleteMembershipMutation = useMutation({
     mutationFn: (params: { id: string; companyId: string }) =>
       deleteMembershipAction(params.id, params.companyId),
@@ -332,6 +269,20 @@ export function EmployeesTable({
   const handleStatusFilterChange = (value: string | undefined) => {
     pushParams({ status: value, page: undefined })
   }
+  // Drives the badge on ListToolbar's mobile "Filters" button — how many of
+  // the four filters are currently narrowing the list.
+  const activeFilterCount = [departmentSlug, jobPositionSlug, jobRoleSlug, lifecycleStatus].filter(
+    (value) => value !== undefined
+  ).length
+  const handleClearFilters = () => {
+    pushParams({
+      department: undefined,
+      position: undefined,
+      role: undefined,
+      status: undefined,
+      page: undefined,
+    })
+  }
 
   // companyId above already comes straight from the store (once hydrated),
   // so switching companies via the sidebar re-derives `listParams` and
@@ -350,25 +301,6 @@ export function EmployeesTable({
     pushParams({ page: undefined, department: undefined, position: undefined, role: undefined })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId])
-
-  const handleSetLifecycle = React.useCallback(
-    async (membership: CompanyMembershipWithEmployee, status: "active" | "inactive" | "offboarded") => {
-      if (status === membership.lifecycleStatus) return
-      const result = await lifecycleMutation.mutateAsync({
-        id: membership.id,
-        status,
-        companyId: membership.companyId,
-      })
-      if ("error" in result) {
-        toast.error(result.error)
-        return
-      }
-      toast.success(`${membership.employeeName} is now ${status} at this company`)
-      await queryClient.invalidateQueries({ queryKey: membershipKeys.all })
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lifecycleMutation]
-  )
 
   const handleRemoveMembership = React.useCallback(
     async (membership: CompanyMembershipWithEmployee) => {
@@ -495,7 +427,6 @@ export function EmployeesTable({
         id: "actions",
         cell: ({ row }) => {
           const membership = row.original
-          const role = membership.roleId ? roles.find((r) => r.id === membership.roleId) : null
           const isSelf = membership.employeeId === currentEmployeeId
           return (
             <DropdownMenu>
@@ -505,94 +436,10 @@ export function EmployeesTable({
                 <EllipsisVerticalIcon />
                 <span className="sr-only">Open menu</span>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuItem onClick={() => setEffectiveSheetMembership(membership)}>
-                  View effective permissions
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem render={<Link href={`/dashboard/employees/${membership.id}`} />}>
+                  View Details
                 </DropdownMenuItem>
-                {canEdit && (
-                  <DropdownMenuItem
-                    onClick={() =>
-                      setFormState({
-                        mode: "edit",
-                        employee: { id: membership.employeeId, name: membership.employeeName },
-                      })
-                    }
-                  >
-                    Edit name
-                  </DropdownMenuItem>
-                )}
-                {canAssign && (
-                  <DropdownMenuItem
-                    disabled={isSelf && role?.isSuperAdmin === true}
-                    onClick={() => setRoleSheetMembership(membership)}
-                  >
-                    Assign role
-                  </DropdownMenuItem>
-                )}
-                {canEdit && (
-                  <DropdownMenuItem onClick={() => setOrgSheetMembership(membership)}>
-                    Edit organization
-                  </DropdownMenuItem>
-                )}
-                {canEdit && (
-                  <DropdownMenuItem onClick={() => setProfileSheetMembership(membership)}>
-                    Edit profile
-                  </DropdownMenuItem>
-                )}
-                {canViewDocuments && (
-                  <DropdownMenuItem onClick={() => setDocumentsSheetMembership(membership)}>
-                    Documents
-                  </DropdownMenuItem>
-                )}
-                {canManageShifts && (
-                  <DropdownMenuItem onClick={() => setShiftSheetMembership(membership)}>
-                    Shift & schedule
-                  </DropdownMenuItem>
-                )}
-                {canViewSalary && (
-                  <DropdownMenuItem onClick={() => setSalarySheetMembership(membership)}>
-                    Salary assignment
-                  </DropdownMenuItem>
-                )}
-                {canEdit && (
-                  <DropdownMenuItem onClick={() => setBankDetailsSheetMembership(membership)}>
-                    Bank details
-                  </DropdownMenuItem>
-                )}
-                {canAssign && isSuperAdmin && (
-                  <DropdownMenuItem
-                    onClick={() =>
-                      setCompanySheetTarget({
-                        employeeId: membership.employeeId,
-                        employeeName: membership.employeeName,
-                        employeeEmail: membership.employeeEmail,
-                      })
-                    }
-                  >
-                    Manage companies
-                  </DropdownMenuItem>
-                )}
-                {canManageDirect && (
-                  <DropdownMenuItem onClick={() => setDirectSheetMembership(membership)}>
-                    Direct permissions
-                  </DropdownMenuItem>
-                )}
-                {canEdit && (
-                  <DropdownMenuSub>
-                    <DropdownMenuSubTrigger disabled={isSelf}>Set status</DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent>
-                      {LIFECYCLE_OPTIONS.map((option) => (
-                        <DropdownMenuItem
-                          key={option.value}
-                          disabled={option.value === membership.lifecycleStatus}
-                          onClick={() => void handleSetLifecycle(membership, option.value)}
-                        >
-                          {option.label}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuSubContent>
-                  </DropdownMenuSub>
-                )}
                 {canDelete && (
                   <>
                     <DropdownMenuSeparator />
@@ -605,31 +452,22 @@ export function EmployeesTable({
                     </DropdownMenuItem>
                   </>
                 )}
-                {/* TODO: deleting the underlying Employee identity
-                    (DELETE /employees/:id) is deliberately not offered here
-                    — it's a rarer, more destructive action than removing one
-                    membership, and belongs on a future "manage this
-                    person's account" screen instead. */}
+                {/* Every other action that used to live here — edit
+                    name/profile/organization, assign role, set status,
+                    manage companies, documents, shift & schedule, salary,
+                    bank details, direct/effective permissions — now lives on
+                    the employee detail page's tabs (see
+                    employee-detail-tabs.tsx). Deleting the underlying
+                    Employee identity (DELETE /employees/:id) is deliberately
+                    not offered anywhere yet — it's a rarer, more destructive
+                    action than removing one membership. */}
               </DropdownMenuContent>
             </DropdownMenu>
           )
         },
       },
     ],
-    [
-      roles,
-      currentEmployeeId,
-      canEdit,
-      canAssign,
-      canManageDirect,
-      canDelete,
-      canViewDocuments,
-      canManageShifts,
-      canViewSalary,
-      isSuperAdmin,
-      handleSetLifecycle,
-      handleRemoveMembership,
-    ]
+    [currentEmployeeId, canDelete, handleRemoveMembership]
   )
 
   const items = data?.items ?? []
@@ -659,161 +497,124 @@ export function EmployeesTable({
           <span className="font-medium text-foreground">{selectedCompanyName ?? "…"}</span>
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SearchInput
-          initialValue={initialSearch}
-          placeholder="Search by name or email"
-          aria-label="Search employees"
-        />
-        {canCreate && (
-          <Button size="sm" onClick={() => setFormState({ mode: "create" })}>
-            <PlusIcon data-icon="inline-start" />
-            Add Employee
-          </Button>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          value={departmentSlug ?? "all"}
-          onValueChange={(value) => handleDepartmentFilterChange(!value || value === "all" ? undefined : value)}
-          items={departmentSelectItems}
-        >
-          <SelectTrigger className="w-[180px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All departments</SelectItem>
-            {departmentOptions.map((o) => (
-              <SelectItem key={o.id} value={slugify(o.path)}>
-                {o.path}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={jobPositionSlug ?? "all"}
-          onValueChange={(value) => handleJobPositionFilterChange(!value || value === "all" ? undefined : value)}
-          items={jobPositionSelectItems}
-        >
-          <SelectTrigger className="w-[180px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All job positions</SelectItem>
-            {jobPositionOptions.map((p) => (
-              <SelectItem key={p.id} value={slugify(p.name)}>
-                {p.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={jobRoleSlug ?? "all"}
-          onValueChange={(value) => handleJobRoleFilterChange(!value || value === "all" ? undefined : value)}
-          items={jobRoleSelectItems}
-        >
-          <SelectTrigger className="w-[180px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All job roles</SelectItem>
-            {jobRoleOptions.map((r) => (
-              <SelectItem key={r.id} value={slugify(r.name)}>
-                {r.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={lifecycleStatus ?? "all"}
-          onValueChange={(value) => handleStatusFilterChange(!value || value === "all" ? undefined : value)}
-          items={[{ label: "All statuses", value: "all" }, ...LIFECYCLE_OPTIONS]}
-        >
-          <SelectTrigger className="w-[160px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All statuses</SelectItem>
-            {LIFECYCLE_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div
-        className={`overflow-hidden rounded-lg border transition-opacity ${
-          isFetching && !isPending ? "opacity-60" : ""
-        }`}
-      >
-        <Table>
-          <TableHeader className="bg-muted">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
+      <ListToolbar
+        search={
+          <SearchInput
+            initialValue={initialSearch}
+            placeholder="Search by name or email"
+            aria-label="Search employees"
+          />
+        }
+        action={
+          canCreate && (
+            <Button size="sm" onClick={() => setFormState({ mode: "create" })}>
+              <PlusIcon data-icon="inline-start" />
+              Add Employee
+            </Button>
+          )
+        }
+        activeFilterCount={activeFilterCount}
+        onClearFilters={handleClearFilters}
+        filters={
+          <>
+            <Select
+              value={departmentSlug ?? "all"}
+              onValueChange={(value) => handleDepartmentFilterChange(!value || value === "all" ? undefined : value)}
+              items={departmentSelectItems}
+            >
+              <SelectTrigger className="w-[180px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All departments</SelectItem>
+                {departmentOptions.map((o) => (
+                  <SelectItem key={o.id} value={slugify(o.path)}>
+                    {o.path}
+                  </SelectItem>
                 ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-                  Loading…
-                </TableCell>
-              </TableRow>
-            ) : table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center">
-                  No employees found.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
+              </SelectContent>
+            </Select>
+            <Select
+              value={jobPositionSlug ?? "all"}
+              onValueChange={(value) => handleJobPositionFilterChange(!value || value === "all" ? undefined : value)}
+              items={jobPositionSelectItems}
+            >
+              <SelectTrigger className="w-[180px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All job positions</SelectItem>
+                {jobPositionOptions.map((p) => (
+                  <SelectItem key={p.id} value={slugify(p.name)}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={jobRoleSlug ?? "all"}
+              onValueChange={(value) => handleJobRoleFilterChange(!value || value === "all" ? undefined : value)}
+              items={jobRoleSelectItems}
+            >
+              <SelectTrigger className="w-[180px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All job roles</SelectItem>
+                {jobRoleOptions.map((r) => (
+                  <SelectItem key={r.id} value={slugify(r.name)}>
+                    {r.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={lifecycleStatus ?? "all"}
+              onValueChange={(value) => handleStatusFilterChange(!value || value === "all" ? undefined : value)}
+              items={[{ label: "All statuses", value: "all" }, ...LIFECYCLE_OPTIONS]}
+            >
+              <SelectTrigger className="w-[160px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                {LIFECYCLE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </>
+        }
+      />
 
-      <div className="flex items-center justify-between">
-        <div className="text-sm text-muted-foreground">
-          Page {data?.page ?? page} of {totalPages} ({total} total)
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page <= 1}
-            onClick={() => pushParams({ page: String(page - 1) })}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page >= totalPages}
-            onClick={() => pushParams({ page: String(page + 1) })}
-          >
-            Next
-          </Button>
-        </div>
-      </div>
+      <ResponsiveDataTable
+        table={table}
+        columns={columns}
+        isPending={isPending}
+        isFetching={isFetching}
+        emptyMessage="No employees found."
+        mobileCard={{
+          // The employee cell already stacks avatar + name + email, so it is
+          // the whole card headline and no subtitle is needed.
+          title: "employee",
+          actions: "actions",
+          // A direct-permission-override count is admin plumbing, only
+          // actionable from the employee detail page — noise on a phone.
+          hidden: ["directOverrides"],
+        }}
+      />
+
+      {/* `page` here is the URL param rather than `data?.page`, so Previous /
+          Next stay in step with the URL that drives the query even while a
+          page transition is still in flight. */}
+      <TablePagination
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        onPageChange={(p) => pushParams({ page: String(p) })}
+      />
 
       {formState && (
         <EmployeeFormSheet
@@ -824,113 +625,6 @@ export function EmployeesTable({
           initialEmail={formState.mode === "create" ? formState.initialEmail : undefined}
           onOpenChange={(open) => {
             if (!open) setFormState(null)
-          }}
-        />
-      )}
-
-      {roleSheetMembership && (
-        <EmployeeRoleSheet
-          membership={roleSheetMembership}
-          roles={roles}
-          onOpenChange={(open) => {
-            if (!open) setRoleSheetMembership(null)
-          }}
-        />
-      )}
-
-      {orgSheetMembership && (
-        <EmployeeOrgSheet
-          membership={orgSheetMembership}
-          companyId={companyId}
-          onOpenChange={(open) => {
-            if (!open) setOrgSheetMembership(null)
-          }}
-        />
-      )}
-
-      {profileSheetMembership && (
-        <EmployeeProfileSheet
-          membership={profileSheetMembership}
-          companyId={companyId}
-          onOpenChange={(open) => {
-            if (!open) setProfileSheetMembership(null)
-          }}
-        />
-      )}
-
-      {documentsSheetMembership && (
-        <EmployeeDocumentsSheet
-          membership={documentsSheetMembership}
-          companyId={companyId}
-          canUpload={canUploadDocuments}
-          canDelete={canDeleteDocuments}
-          onOpenChange={(open) => {
-            if (!open) setDocumentsSheetMembership(null)
-          }}
-        />
-      )}
-
-      {shiftSheetMembership && (
-        <EmployeeShiftSheet
-          membership={shiftSheetMembership}
-          companyId={companyId}
-          onOpenChange={(open) => {
-            if (!open) setShiftSheetMembership(null)
-          }}
-        />
-      )}
-
-      {salarySheetMembership && (
-        <EmployeeSalarySheet
-          membership={salarySheetMembership}
-          companyId={companyId}
-          canManage={canManageSalary}
-          onOpenChange={(open) => {
-            if (!open) setSalarySheetMembership(null)
-          }}
-        />
-      )}
-
-      {bankDetailsSheetMembership && (
-        <EmployeeBankDetailsSheet
-          membership={bankDetailsSheetMembership}
-          companyId={companyId}
-          canEdit={canEdit}
-          onOpenChange={(open) => {
-            if (!open) setBankDetailsSheetMembership(null)
-          }}
-        />
-      )}
-
-      {companySheetTarget && (
-        <EmployeeCompanySheet
-          employeeId={companySheetTarget.employeeId}
-          employeeName={companySheetTarget.employeeName}
-          onOpenChange={(open) => {
-            if (!open) setCompanySheetTarget(null)
-          }}
-          onAddToCompany={() => {
-            setFormState({ mode: "create", initialEmail: companySheetTarget.employeeEmail })
-            setCompanySheetTarget(null)
-          }}
-        />
-      )}
-
-      {directSheetMembership && (
-        <EmployeeDirectPermissionsSheet
-          membership={directSheetMembership}
-          onOpenChange={(open) => {
-            if (!open) setDirectSheetMembership(null)
-          }}
-        />
-      )}
-
-      {effectiveSheetMembership && (
-        <EmployeeEffectivePermissionsSheet
-          membership={effectiveSheetMembership}
-          roles={roles}
-          onOpenChange={(open) => {
-            if (!open) setEffectiveSheetMembership(null)
           }}
         />
       )}

@@ -267,7 +267,7 @@ export function EmployeeShiftSheet({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="flex flex-col gap-2">
                 <Label>Type</Label>
                 <Select
@@ -314,7 +314,7 @@ export function EmployeeShiftSheet({
                 </Select>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="flex flex-col gap-2">
                   <Label>Rotation</Label>
                   <Select
@@ -394,7 +394,7 @@ export function EmployeeShiftSheet({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="flex flex-col gap-2">
                 <Label>Type</Label>
                 <Select
@@ -445,7 +445,7 @@ export function EmployeeShiftSheet({
                 </Select>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="flex flex-col gap-2">
                   <Label>Rotation</Label>
                   <Select
@@ -534,7 +534,7 @@ export function EmployeeShiftSheet({
 
           <div className="flex flex-col gap-3 rounded-lg border p-3">
             <span className="text-sm font-medium">Add a one-off exception</span>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="flex flex-col gap-2">
                 <Label>Date</Label>
                 <Input type="date" value={exceptionDate} onChange={(e) => setExceptionDate(e.target.value)} />

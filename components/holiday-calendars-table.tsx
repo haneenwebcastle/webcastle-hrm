@@ -5,7 +5,6 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  flexRender,
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
@@ -26,16 +25,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { ListToolbar } from "@/components/ui/list-toolbar"
+import { ResponsiveDataTable } from "@/components/ui/responsive-data-table"
+import { TablePagination } from "@/components/ui/table-pagination"
 import { HolidayCalendarFormDialog } from "@/components/holiday-calendar-form-dialog"
 import { SearchInput } from "@/components/search-input"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 
 interface HolidayCalendarsTableProps {
   initialSearch: string
@@ -146,11 +140,17 @@ export function HolidayCalendarsTable({
           const holidayCalendar = row.original
           return (
             <div className="flex items-center justify-end gap-1">
-              <Button variant="ghost" size="sm" asChild>
-                <Link href={`/dashboard/holiday-calendars/${holidayCalendar.id}/holidays`}>
-                  <CalendarDaysIcon data-icon="inline-start" />
-                  Holidays
-                </Link>
+              {/* `render`, not `asChild` — this Button wraps Base UI's Button
+                  primitive, which composes via a render prop and has no
+                  `asChild`. See holidays-table.tsx's "Back to calendars" for
+                  the same Link-as-Button shape. */}
+              <Button
+                variant="ghost"
+                size="sm"
+                render={<Link href={`/dashboard/holiday-calendars/${holidayCalendar.id}/holidays`} />}
+              >
+                <CalendarDaysIcon data-icon="inline-start" />
+                Holidays
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -201,90 +201,50 @@ export function HolidayCalendarsTable({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SearchInput
-          initialValue={initialSearch}
-          placeholder="Search by name"
-          aria-label="Search holiday calendars"
-        />
-        {canCreate && (
-          <Button size="sm" onClick={() => setDialogState({ mode: "create" })}>
-            <PlusIcon data-icon="inline-start" />
-            Add Holiday Calendar
-          </Button>
-        )}
-      </div>
+      <ListToolbar
+        search={
+          <SearchInput
+            initialValue={initialSearch}
+            placeholder="Search by name"
+            aria-label="Search holiday calendars"
+          />
+        }
+        action={
+          canCreate && (
+            <Button size="sm" onClick={() => setDialogState({ mode: "create" })}>
+              <PlusIcon data-icon="inline-start" />
+              Add Holiday Calendar
+            </Button>
+          )
+        }
+      />
 
-      <div
-        className={`overflow-hidden rounded-lg border transition-opacity ${
-          isFetching && !isPending ? "opacity-60" : ""
-        }`}
-      >
-        <Table>
-          <TableHeader className="bg-muted">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-                  Loading…
-                </TableCell>
-              </TableRow>
-            ) : table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center">
-                  No holiday calendars found.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      <ResponsiveDataTable
+        table={table}
+        columns={columns}
+        isPending={isPending}
+        isFetching={isFetching}
+        emptyMessage="No holiday calendars found."
+        mobileCard={{
+          // The Name cell already carries the Default / Inactive badges, so it
+          // is the whole headline.
+          title: "name",
+          // One `actions` cell, two controls: the "Holidays" drill-in link and
+          // the edit/delete menu stay together in the card's top-right exactly
+          // as they sit together in the table cell.
+          actions: "actions",
+        }}
+      />
 
-      <div className="flex items-center justify-between">
-        <div className="text-sm text-muted-foreground">
-          Page {data?.page ?? page} of {totalPages} ({total} total)
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page <= 1}
-            onClick={() => pushParams({ page: String(page - 1) })}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page >= totalPages}
-            onClick={() => pushParams({ page: String(page + 1) })}
-          >
-            Next
-          </Button>
-        </div>
-      </div>
+      {/* `page` here is the URL param rather than `data?.page`, so Previous /
+          Next stay in step with the URL that drives the query even while a
+          page transition is still in flight. */}
+      <TablePagination
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        onPageChange={(p) => pushParams({ page: String(p) })}
+      />
 
       {dialogState && (
         <HolidayCalendarFormDialog

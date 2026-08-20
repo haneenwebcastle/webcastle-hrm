@@ -150,7 +150,7 @@ export function EmployeeOfMonthPublishDialog({
             </Combobox>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-3">
               <Label>Month</Label>
               <Select value={month} onValueChange={(value) => value && setMonth(value)} items={MONTH_OPTIONS}>

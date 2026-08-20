@@ -207,7 +207,7 @@ export function LeaveAdjustmentFormDialog({
             {selectedTypeHint && <p className="text-xs text-muted-foreground">{selectedTypeHint}</p>}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-3">
               <Label>Direction</Label>
               <Select
