@@ -1,0 +1,309 @@
+"use client"
+
+import * as React from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
+
+import type { AttendanceDevice, DeviceInOutStrategy, DeviceProviderKey } from "@/lib/api"
+import {
+  createAttendanceDeviceAction,
+  updateAttendanceDeviceAction,
+} from "@/app/dashboard/attendance-devices/actions"
+import { attendanceDeviceKeys } from "@/lib/queries/attendance-devices"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+
+const PROVIDERS: { value: DeviceProviderKey; label: string; hint: string }[] = [
+  {
+    value: "csv_generic",
+    label: "File import",
+    hint: "Upload punch exports from any vendor's software. Works with every device.",
+  },
+  {
+    value: "essl_adms",
+    label: "eSSL / ZKTeco (device pushes)",
+    hint: "The device sends punches to us directly. Needs internet access from the device.",
+  },
+  {
+    value: "zkteco_agent",
+    label: "Local agent (we pull)",
+    hint: "For devices with no internet access — an agent on the local network forwards punches.",
+  },
+]
+
+/**
+ * A short list of the zones this product actually sees, rather than the full
+ * ~400-entry IANA database in a dropdown nobody can scan. Free text would be
+ * worse: a typo like "Asia/Kolkatta" is rejected server-side, but only after
+ * the user has filled in the whole form.
+ */
+const COMMON_TIMEZONES = [
+  "Asia/Kolkata",
+  "Asia/Dubai",
+  "Asia/Singapore",
+  "Asia/Manila",
+  "Europe/London",
+  "America/New_York",
+  "America/Los_Angeles",
+  "UTC",
+]
+
+export function AttendanceDeviceFormDialog({
+  mode,
+  device,
+  companyId,
+  onIssued,
+  onOpenChange,
+}: {
+  mode: "create" | "edit"
+  device?: AttendanceDevice
+  companyId?: string
+  /** Create returns a one-time plaintext token the parent has to surface immediately. */
+  onIssued: (device: AttendanceDevice, token: string) => void
+  onOpenChange: (open: boolean) => void
+}) {
+  const queryClient = useQueryClient()
+  const [name, setName] = React.useState(device?.name ?? "")
+  const [providerKey, setProviderKey] = React.useState<DeviceProviderKey>(
+    device?.providerKey ?? "csv_generic"
+  )
+  const [serialNumber, setSerialNumber] = React.useState(device?.serialNumber ?? "")
+  const [timezone, setTimezone] = React.useState(device?.timezone ?? "Asia/Kolkata")
+  const [inOutStrategy, setInOutStrategy] = React.useState<DeviceInOutStrategy>(
+    device?.inOutStrategy ?? "derive"
+  )
+  const [debounceSeconds, setDebounceSeconds] = React.useState(String(device?.debounceSeconds ?? 60))
+  const [error, setError] = React.useState<string | null>(null)
+
+  // Two separate mutations rather than one that branches internally. A single
+  // mutationFn returning a union of "create result (has a token)" and "update
+  // result (has none)" can't be narrowed cleanly at the call site: `"token" in
+  // result` widens the property to `unknown` on the branch that doesn't declare
+  // it, so the token can't be passed on without a cast. Splitting them keeps
+  // both paths precisely typed.
+  const createMutation = useMutation({
+    mutationFn: (debounce: number) =>
+      createAttendanceDeviceAction({
+        companyId,
+        name: name.trim(),
+        providerKey,
+        serialNumber: serialNumber.trim() || undefined,
+        timezone,
+        inOutStrategy,
+        debounceSeconds: debounce,
+      }),
+  })
+  const updateMutation = useMutation({
+    mutationFn: (debounce: number) =>
+      updateAttendanceDeviceAction(device!.id, {
+        companyId,
+        name: name.trim(),
+        // Empty string means "clear it", which the API maps to $unset — a stored
+        // null would collide on the sparse unique index.
+        serialNumber: serialNumber.trim() || null,
+        timezone,
+        inOutStrategy,
+        debounceSeconds: debounce,
+      }),
+  })
+  const isSaving = createMutation.isPending || updateMutation.isPending
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    setError(null)
+    if (!name.trim()) {
+      setError("Give the device a name — something like \"Main Gate\"")
+      return
+    }
+    const debounce = Number(debounceSeconds)
+    if (!Number.isFinite(debounce) || debounce < 0) {
+      setError("Ignore-repeat window must be 0 or more seconds")
+      return
+    }
+
+    if (mode === "create") {
+      const result = await createMutation.mutateAsync(debounce)
+      if ("error" in result) {
+        setError(result.error)
+        return
+      }
+      await queryClient.invalidateQueries({ queryKey: attendanceDeviceKeys.all })
+      // Hand the one-time plaintext token straight to the parent — this is the
+      // only moment it exists anywhere.
+      onIssued(result.device, result.token)
+      onOpenChange(false)
+      return
+    }
+
+    const result = await updateMutation.mutateAsync(debounce)
+    if ("error" in result) {
+      setError(result.error)
+      return
+    }
+    await queryClient.invalidateQueries({ queryKey: attendanceDeviceKeys.all })
+    toast.success("Device updated")
+    onOpenChange(false)
+  }
+
+  const selectedProvider = PROVIDERS.find((p) => p.value === providerKey)
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{mode === "create" ? "Add device" : `Edit ${device?.name}`}</DialogTitle>
+          <DialogDescription>
+            {mode === "create"
+              ? "Register a punch machine or a file-import source. A token is issued once you save."
+              : "Change how this device's punches are interpreted."}
+          </DialogDescription>
+        </DialogHeader>
+
+        <form
+          onSubmit={(e) => void handleSubmit(e)}
+          className="scrollbar-thin flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 sm:px-6 sm:pb-6"
+        >
+          <div className="flex flex-col gap-3">
+            <Label htmlFor="device-name">Name</Label>
+            <Input
+              id="device-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Main Gate"
+              autoFocus
+            />
+          </div>
+
+          {mode === "create" && (
+            <div className="flex flex-col gap-3">
+              <Label>Connection type</Label>
+              <Select
+                value={providerKey}
+                onValueChange={(value) => setProviderKey((value as DeviceProviderKey) ?? "csv_generic")}
+                items={PROVIDERS.map((p) => ({ label: p.label, value: p.value }))}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PROVIDERS.map((p) => (
+                    <SelectItem key={p.value} value={p.value}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {selectedProvider && (
+                <p className="text-xs text-muted-foreground">{selectedProvider.hint}</p>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-3">
+            <Label htmlFor="device-serial">Serial number (optional)</Label>
+            <Input
+              id="device-serial"
+              value={serialNumber}
+              onChange={(e) => setSerialNumber(e.target.value)}
+              placeholder="Printed on the device"
+            />
+            <p className="text-xs text-muted-foreground">
+              Leave blank for a file-import source. A serial can only be registered to one company.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            <Label>Device timezone</Label>
+            <Select
+              value={timezone}
+              onValueChange={(value) => setTimezone(value ?? "Asia/Kolkata")}
+              items={COMMON_TIMEZONES.map((tz) => ({ label: tz, value: tz }))}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {COMMON_TIMEZONES.map((tz) => (
+                  <SelectItem key={tz} value={tz}>
+                    {tz}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Punch machines report local time with no timezone, so this is what places a punch on
+              the right day. Set it to where the device physically is.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            <Label>In / out detection</Label>
+            <Select
+              value={inOutStrategy}
+              onValueChange={(value) => setInOutStrategy((value as DeviceInOutStrategy) ?? "derive")}
+              items={[
+                { label: "Work it out from the times (recommended)", value: "derive" },
+                { label: "Trust the device's in/out flag", value: "device_state" },
+              ]}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="derive">Work it out from the times (recommended)</SelectItem>
+                <SelectItem value="device_state">Trust the device&apos;s in/out flag</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {inOutStrategy === "derive"
+                ? "First punch of the day is the arrival, last is the departure, anything between is a break. Right for almost every machine."
+                : "Only pick this if you have separate IN and OUT readers. Most machines report the same flag for every punch."}
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            <Label htmlFor="device-debounce">Ignore repeat punches within (seconds)</Label>
+            <Input
+              id="device-debounce"
+              type="number"
+              min={0}
+              max={3600}
+              value={debounceSeconds}
+              onChange={(e) => setDebounceSeconds(e.target.value)}
+              className="max-w-32"
+            />
+            <p className="text-xs text-muted-foreground">
+              Stops a double-tap becoming a phantom check-out. 60 seconds suits most offices.
+            </p>
+          </div>
+
+          {error && <p className="text-sm text-destructive">{error}</p>}
+        </form>
+
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+          <Button onClick={(e) => void handleSubmit(e)} disabled={isSaving}>
+            {isSaving ? "Saving…" : mode === "create" ? "Add device" : "Save"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

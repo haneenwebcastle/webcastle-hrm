@@ -4658,3 +4658,330 @@ export async function deletePayrollAdjustment(
 // companyId }) and writeSetting(token, key, { companyId, scope: "company",
 // value, effectiveFrom }), exactly like every other settings module already
 // does.
+
+// --- Attendance Devices (biometric integration, Phase 2) ---
+// See apis/docs/ATTENDANCE_DEVICE_INTEGRATION.md for the architecture. The
+// device registry and enrollment mappings are gated on `attendance_devices.*`;
+// importing punch data is gated on `attendance.import`.
+
+export type DeviceProviderKey = "csv_generic" | "essl_adms" | "zkteco_agent";
+export type DeviceInOutStrategy = "derive" | "device_state";
+
+export interface AttendanceDevice {
+  id: string;
+  companyId: string;
+  name: string;
+  providerKey: DeviceProviderKey;
+  serialNumber: string | null;
+  /** Last 4 chars only — the plaintext token is returned exactly once, at create/rotate. */
+  tokenLast4: string | null;
+  tokenIssuedAt: string | null;
+  hasToken: boolean;
+  timezone: string;
+  departmentId: string | null;
+  inOutStrategy: DeviceInOutStrategy;
+  debounceSeconds: number;
+  isActive: boolean;
+  lastSeenAt: string | null;
+  lastPunchAt: string | null;
+  clockDriftSeconds: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeviceEnrollment {
+  id: string;
+  companyId: string;
+  deviceId: string | null;
+  enrollmentId: string;
+  membershipId: string;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface UnmappedEnrollment {
+  enrollmentId: string;
+  deviceId: string;
+  count: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
+export interface DeviceSyncRun {
+  id: string;
+  companyId: string;
+  deviceId: string | null;
+  providerKey: string;
+  direction: "push" | "pull" | "file";
+  status: "running" | "completed" | "failed";
+  receivedCount: number;
+  acceptedCount: number;
+  duplicateCount: number;
+  unmappedCount: number;
+  rejectedCount: number;
+  startedAt: string;
+  completedAt: string | null;
+  error: string | null;
+  createdAt: string;
+}
+
+export interface PunchImportResult {
+  syncRunId: string;
+  received: number;
+  accepted: number;
+  duplicate: number;
+  unmapped: number;
+  rejected: number;
+  issues: { line: number; reason: string }[];
+  issueCount: number;
+  attendanceRowsTouched: number;
+}
+
+export async function listAttendanceDevices(
+  token: string,
+  params: { companyId?: string; activeOnly?: boolean } = {}
+): Promise<AttendanceDevice[]> {
+  const qs = new URLSearchParams();
+  if (params.activeOnly) qs.set("activeOnly", "true");
+  const query = qs.toString();
+  return apiFetch<AttendanceDevice[]>(`/attendance-devices${query ? `?${query}` : ""}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
+/** The `token` in the response is the plaintext device credential — shown once, never retrievable again. */
+export async function createAttendanceDevice(
+  token: string,
+  data: {
+    companyId?: string;
+    name: string;
+    providerKey: DeviceProviderKey;
+    serialNumber?: string;
+    timezone: string;
+    departmentId?: string | null;
+    inOutStrategy?: DeviceInOutStrategy;
+    debounceSeconds?: number;
+  }
+): Promise<{ device: AttendanceDevice; token: string }> {
+  return apiFetch<{ device: AttendanceDevice; token: string }>("/attendance-devices", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(data.companyId) },
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateAttendanceDevice(
+  token: string,
+  id: string,
+  data: {
+    companyId?: string;
+    name?: string;
+    serialNumber?: string | null;
+    timezone?: string;
+    departmentId?: string | null;
+    inOutStrategy?: DeviceInOutStrategy;
+    debounceSeconds?: number;
+    isActive?: boolean;
+  }
+): Promise<AttendanceDevice> {
+  return apiFetch<AttendanceDevice>(`/attendance-devices/${id}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(data.companyId) },
+    body: JSON.stringify(data),
+  });
+}
+
+export async function rotateAttendanceDeviceToken(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<{ device: AttendanceDevice; token: string }> {
+  return apiFetch<{ device: AttendanceDevice; token: string }>(`/attendance-devices/${id}/rotate-token`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+    body: JSON.stringify({ companyId }),
+  });
+}
+
+/** Deactivates rather than deleting — historical punches reference the device. */
+export async function deactivateAttendanceDevice(
+  token: string,
+  id: string,
+  companyId?: string
+): Promise<AttendanceDevice> {
+  return apiFetch<AttendanceDevice>(`/attendance-devices/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+export async function listUnmappedEnrollments(
+  token: string,
+  companyId?: string
+): Promise<UnmappedEnrollment[]> {
+  return apiFetch<UnmappedEnrollment[]>("/attendance-devices/unmapped", {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+  });
+}
+
+/**
+ * Maps an enrollment id to an employee. `requeuedPunches` is how many
+ * previously-parked punches this rescued — the number worth showing the user,
+ * since it's the whole point of the review queue.
+ */
+export async function createDeviceEnrollment(
+  token: string,
+  data: {
+    companyId?: string;
+    deviceId?: string | null;
+    enrollmentId: string;
+    membershipId: string;
+    effectiveFrom?: string;
+    effectiveTo?: string | null;
+    note?: string | null;
+  }
+): Promise<{ enrollment: DeviceEnrollment; requeuedPunches: number }> {
+  return apiFetch<{ enrollment: DeviceEnrollment; requeuedPunches: number }>(
+    "/attendance-devices/enrollments",
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, ...companyHeader(data.companyId) },
+      body: JSON.stringify(data),
+    }
+  );
+}
+
+export async function listEnrollmentsForMembership(
+  token: string,
+  membershipId: string,
+  companyId?: string
+): Promise<DeviceEnrollment[]> {
+  return apiFetch<DeviceEnrollment[]>(
+    `/attendance-devices/enrollments/membership/${membershipId}`,
+    { headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) } }
+  );
+}
+
+export async function endDeviceEnrollment(
+  token: string,
+  id: string,
+  effectiveTo: string,
+  companyId?: string
+): Promise<DeviceEnrollment> {
+  return apiFetch<DeviceEnrollment>(`/attendance-devices/enrollments/${id}/end`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(companyId) },
+    body: JSON.stringify({ effectiveTo, companyId }),
+  });
+}
+
+/** Multipart — vendor exports arrive as .csv/.txt/.dat with inconsistent MIME types, so no type restriction. */
+export async function importPunchFile(
+  token: string,
+  data: { deviceId: string; companyId?: string; dayFirstDates?: boolean },
+  file: File
+): Promise<PunchImportResult> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("deviceId", data.deviceId);
+  if (data.companyId) form.append("companyId", data.companyId);
+  form.append("dayFirstDates", data.dayFirstDates === false ? "false" : "true");
+  return apiFetchForm<PunchImportResult>("/attendance-devices/import", {
+    method: "POST",
+    body: form,
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(data.companyId) },
+  });
+}
+
+export async function listDeviceSyncRuns(
+  token: string,
+  params: {
+    companyId?: string;
+    deviceId?: string;
+    status?: "running" | "completed" | "failed";
+    page?: number;
+    limit?: number;
+  } = {}
+): Promise<{ items: DeviceSyncRun[]; total: number; page: number; limit: number }> {
+  const qs = new URLSearchParams();
+  if (params.deviceId) qs.set("deviceId", params.deviceId);
+  if (params.status) qs.set("status", params.status);
+  if (params.page) qs.set("page", String(params.page));
+  if (params.limit) qs.set("limit", String(params.limit));
+  const query = qs.toString();
+  return apiFetch<{ items: DeviceSyncRun[]; total: number; page: number; limit: number }>(
+    `/attendance-devices/sync-runs${query ? `?${query}` : ""}`,
+    { headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) } }
+  );
+}
+
+/** Re-derives attendance from stored raw punches. The recovery tool for a misconfigured device. */
+export async function replayDeviceAttendance(
+  token: string,
+  data: { companyId?: string; membershipId: string; from: string; to: string }
+): Promise<{ datesProcessed: number; datesSkipped: number }> {
+  return apiFetch<{ datesProcessed: number; datesSkipped: number }>("/attendance-devices/replay", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(data.companyId) },
+    body: JSON.stringify(data),
+  });
+}
+
+// --- Bulk enrollment mapping import ---
+
+export type MappingRowStatus =
+  | "ready"
+  | "already_mapped"
+  | "conflict"
+  | "ambiguous"
+  | "not_found"
+  | "inactive";
+
+export interface ClassifiedMappingRow {
+  line: number;
+  enrollmentId: string;
+  identifier: string;
+  matchBy: "email" | "employeeCode" | "name";
+  status: MappingRowStatus;
+  membershipId: string | null;
+  matchedName: string | null;
+  detail: string;
+}
+
+export interface EnrollmentImportResult {
+  matchBy: "email" | "employeeCode" | "name" | null;
+  /** true when nothing was written — this was a preview. */
+  dryRun: boolean;
+  rows: ClassifiedMappingRow[];
+  summary: Record<MappingRowStatus, number>;
+  parseIssues: { line: number; reason: string }[];
+  applied: number;
+  requeuedPunches: number;
+}
+
+/**
+ * Bulk-maps enrollment IDs to employees from an exported list.
+ *
+ * Always call with `dryRun: true` first and show the operator the classified
+ * rows. The same file is re-uploaded to apply — the server deliberately does not
+ * accept previewed rows back, because that would mean trusting the browser to
+ * say whose payslip a punch lands on.
+ */
+export async function importEnrollmentMappings(
+  token: string,
+  data: { companyId?: string; deviceId?: string | null; dryRun: boolean },
+  file: File
+): Promise<EnrollmentImportResult> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("dryRun", data.dryRun ? "true" : "false");
+  if (data.companyId) form.append("companyId", data.companyId);
+  if (data.deviceId) form.append("deviceId", data.deviceId);
+  return apiFetchForm<EnrollmentImportResult>("/attendance-devices/enrollments/import", {
+    method: "POST",
+    body: form,
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(data.companyId) },
+  });
+}
