@@ -4664,7 +4664,11 @@ export async function deletePayrollAdjustment(
 // device registry and enrollment mappings are gated on `attendance_devices.*`;
 // importing punch data is gated on `attendance.import`.
 
-export type DeviceProviderKey = "csv_generic" | "essl_adms" | "zkteco_agent";
+export type DeviceProviderKey =
+  | "csv_generic"
+  | "essl_etimetracklite"
+  | "essl_adms"
+  | "zkteco_agent";
 export type DeviceInOutStrategy = "derive" | "device_state";
 
 export interface AttendanceDevice {
@@ -4732,6 +4736,8 @@ export interface PunchImportResult {
   received: number;
   accepted: number;
   duplicate: number;
+  /** Dropped as a double-tap and NEVER stored — distinct from `duplicate`. */
+  debounced: number;
   unmapped: number;
   rejected: number;
   issues: { line: number; reason: string }[];
@@ -4826,6 +4832,50 @@ export async function listUnmappedEnrollments(
   });
 }
 
+/** One row of the company-wide mapping list, with employee and device names joined on. */
+export interface DeviceEnrollmentListItem {
+  id: string;
+  companyId: string;
+  deviceId: string | null;
+  enrollmentId: string;
+  membershipId: string;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  note: string | null;
+  employeeName: string | null;
+  employeeEmail: string | null;
+  employeeCode: string | null;
+  /** Null means the mapping applies to every device at this company. */
+  deviceName: string | null;
+  isActive: boolean;
+}
+
+export async function listDeviceEnrollments(
+  token: string,
+  params: {
+    companyId?: string;
+    search?: string;
+    activeOnly?: boolean;
+    page?: number;
+    limit?: number;
+  }
+): Promise<{
+  items: DeviceEnrollmentListItem[];
+  total: number;
+  page: number;
+  limit: number;
+}> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.activeOnly) query.set("activeOnly", "true");
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiFetch(`/attendance-devices/enrollments${suffix}`, {
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(params.companyId) },
+  });
+}
+
 /**
  * Maps an enrollment id to an employee. `requeuedPunches` is how many
  * previously-parked punches this rescued — the number worth showing the user,
@@ -4880,7 +4930,13 @@ export async function endDeviceEnrollment(
 /** Multipart — vendor exports arrive as .csv/.txt/.dat with inconsistent MIME types, so no type restriction. */
 export async function importPunchFile(
   token: string,
-  data: { deviceId: string; companyId?: string; dayFirstDates?: boolean },
+  data: {
+    deviceId: string;
+    companyId?: string;
+    dayFirstDates?: boolean;
+    /** Which value of the export's own company column belongs to this tenant. */
+    companyFilter?: string;
+  },
   file: File
 ): Promise<PunchImportResult> {
   const form = new FormData();
@@ -4888,6 +4944,7 @@ export async function importPunchFile(
   form.append("deviceId", data.deviceId);
   if (data.companyId) form.append("companyId", data.companyId);
   form.append("dayFirstDates", data.dayFirstDates === false ? "false" : "true");
+  if (data.companyFilter) form.append("companyFilter", data.companyFilter);
   return apiFetchForm<PunchImportResult>("/attendance-devices/import", {
     method: "POST",
     body: form,
@@ -4969,6 +5026,66 @@ export interface EnrollmentImportResult {
  * accept previewed rows back, because that would mean trusting the browser to
  * say whose payslip a punch lands on.
  */
+export type EmployeeRowStatus =
+  | "ready"
+  | "already_exists"
+  | "invalid_email"
+  | "duplicate_email_in_file"
+  | "duplicate_code_in_file"
+  | "code_taken"
+  | "unknown_department";
+
+export interface EmployeeImportResult {
+  summary: {
+    total: number;
+    ready: number;
+    alreadyExists: number;
+    invalidEmail: number;
+    duplicateEmailInFile: number;
+    duplicateCodeInFile: number;
+    codeTaken: number;
+    unknownDepartment: number;
+  };
+  rows: {
+    line: number;
+    email: string;
+    name: string;
+    employeeCode: string | null;
+    departmentName: string | null;
+    status: EmployeeRowStatus;
+    detail: string | null;
+  }[];
+  rowCount: number;
+  issues: { line: number; reason: string }[];
+  issueCount: number;
+  columnsFound: {
+    employeeCode: boolean;
+    department: boolean;
+    joiningDate: boolean;
+    nameFromParts: boolean;
+  };
+  /** Present only on an apply (dryRun=false) response. */
+  created?: number;
+  failed?: { line: number; email: string; reason: string }[];
+}
+
+/** Multipart. Defaults to a dry run at the API, but this always sends the flag explicitly. */
+export async function importEmployees(
+  token: string,
+  data: { companyId?: string; dryRun: boolean },
+  file: File
+): Promise<EmployeeImportResult> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("dryRun", data.dryRun ? "true" : "false");
+  if (data.companyId) form.append("companyId", data.companyId);
+  return apiFetchForm<EmployeeImportResult>("/company-memberships/import", {
+    method: "POST",
+    body: form,
+    headers: { Authorization: `Bearer ${token}`, ...companyHeader(data.companyId) },
+  });
+}
+
 export async function importEnrollmentMappings(
   token: string,
   data: { companyId?: string; deviceId?: string | null; dryRun: boolean },

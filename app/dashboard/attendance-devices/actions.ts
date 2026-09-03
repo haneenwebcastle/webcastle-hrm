@@ -11,6 +11,7 @@ import {
   listAttendanceDevices,
   listDeviceSyncRuns,
   listEnrollmentsForMembership,
+  listDeviceEnrollments,
   listUnmappedEnrollments,
   replayDeviceAttendance,
   rotateAttendanceDeviceToken,
@@ -22,6 +23,7 @@ import {
   type DeviceSyncRun,
   type EnrollmentImportResult,
   type PunchImportResult,
+  type DeviceEnrollmentListItem,
   type UnmappedEnrollment,
 } from "@/lib/api"
 import { getSessionToken } from "@/lib/session"
@@ -41,6 +43,23 @@ export async function listUnmappedEnrollmentsQuery(companyId?: string): Promise<
   const token = await getSessionToken()
   if (!token) throw new Error("Not signed in")
   return listUnmappedEnrollments(token, companyId)
+}
+
+export async function listDeviceEnrollmentsQuery(params: {
+  companyId?: string
+  search?: string
+  activeOnly?: boolean
+  page?: number
+  limit?: number
+}): Promise<{
+  items: DeviceEnrollmentListItem[]
+  total: number
+  page: number
+  limit: number
+}> {
+  const token = await getSessionToken()
+  if (!token) throw new Error("Not signed in")
+  return listDeviceEnrollments(token, params)
 }
 
 export async function listDeviceSyncRunsQuery(params: {
@@ -210,12 +229,15 @@ export async function importPunchFileAction(formData: FormData): Promise<ImportA
     if (typeof deviceId !== "string" || !deviceId) return { error: "Please choose a device" }
     const companyId = formData.get("companyId")
     const dayFirstDates = formData.get("dayFirstDates") !== "false"
+    const companyFilter = formData.get("companyFilter")
     const result = await importPunchFile(
       token,
       {
         deviceId,
         companyId: typeof companyId === "string" && companyId ? companyId : undefined,
         dayFirstDates,
+        companyFilter:
+          typeof companyFilter === "string" && companyFilter ? companyFilter : undefined,
       },
       file
     )

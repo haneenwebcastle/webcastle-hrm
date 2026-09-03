@@ -33,8 +33,13 @@ import {
 const PROVIDERS: { value: DeviceProviderKey; label: string; hint: string }[] = [
   {
     value: "csv_generic",
-    label: "File import",
+    label: "File import — one row per punch",
     hint: "Upload punch exports from any vendor's software. Works with every device.",
+  },
+  {
+    value: "essl_etimetracklite",
+    label: "eSSL eTimeTrackLite — daily log export",
+    hint: "For the \"Attendance Logs\" export, where each row is one employee-day and the punches sit together in a PunchRecords column.",
   },
   {
     value: "essl_adms",
@@ -91,6 +96,45 @@ export function AttendanceDeviceFormDialog({
   )
   const [debounceSeconds, setDebounceSeconds] = React.useState(String(device?.debounceSeconds ?? 60))
   const [error, setError] = React.useState<string | null>(null)
+
+  /**
+   * Per-provider defaults, applied when the operator PICKS a provider.
+   *
+   * These aren't cosmetic. The generic defaults — derive + 60s — are measurably
+   * wrong for the eTimeTrackLite day-summary export, and wrong in a way nobody
+   * can see from the form: the export's in/out flags contradict themselves
+   * often enough that strict alternation leaves ~17% of days unclosed, and its
+   * minute-only timestamps make a 60s debounce unable to merge a genuine
+   * double-tap. Measured over a month of real data, derive+60 agrees with the
+   * vendor on 80% of days and device_state+150 on 96%.
+   *
+   * Applied on explicit selection only, never on mount, so opening an existing
+   * device for editing can't silently rewrite settings someone tuned by hand.
+   */
+  const PROVIDER_DEFAULTS: Partial<
+    Record<DeviceProviderKey, { inOutStrategy: DeviceInOutStrategy; debounceSeconds: number }>
+  > = {
+    essl_etimetracklite: { inOutStrategy: "device_state", debounceSeconds: 150 },
+  }
+
+  const handleProviderChange = (next: DeviceProviderKey) => {
+    setProviderKey(next)
+    const defaults = PROVIDER_DEFAULTS[next]
+    if (defaults) {
+      setInOutStrategy(defaults.inOutStrategy)
+      setDebounceSeconds(String(defaults.debounceSeconds))
+    }
+  }
+
+  // Which in/out strategy is right depends on the provider, so the "recommended"
+  // tag has to move with it rather than sitting permanently on "derive".
+  const recommendedStrategy: DeviceInOutStrategy =
+    PROVIDER_DEFAULTS[providerKey]?.inOutStrategy ?? "derive"
+  const strategyLabel = (value: DeviceInOutStrategy): string => {
+    const base =
+      value === "derive" ? "Work it out from the times" : "Trust the device's in/out flag"
+    return value === recommendedStrategy ? `${base} (recommended)` : base
+  }
 
   // Two separate mutations rather than one that branches internally. A single
   // mutationFn returning a union of "create result (has a token)" and "update
@@ -196,7 +240,7 @@ export function AttendanceDeviceFormDialog({
               <Label>Connection type</Label>
               <Select
                 value={providerKey}
-                onValueChange={(value) => setProviderKey((value as DeviceProviderKey) ?? "csv_generic")}
+                onValueChange={(value) => handleProviderChange((value as DeviceProviderKey) ?? "csv_generic")}
                 items={PROVIDERS.map((p) => ({ label: p.label, value: p.value }))}
               >
                 <SelectTrigger className="w-full">
@@ -259,23 +303,30 @@ export function AttendanceDeviceFormDialog({
               value={inOutStrategy}
               onValueChange={(value) => setInOutStrategy((value as DeviceInOutStrategy) ?? "derive")}
               items={[
-                { label: "Work it out from the times (recommended)", value: "derive" },
-                { label: "Trust the device's in/out flag", value: "device_state" },
+                { label: strategyLabel("derive"), value: "derive" },
+                { label: strategyLabel("device_state"), value: "device_state" },
               ]}
             >
               <SelectTrigger className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="derive">Work it out from the times (recommended)</SelectItem>
-                <SelectItem value="device_state">Trust the device&apos;s in/out flag</SelectItem>
+                <SelectItem value="derive">{strategyLabel("derive")}</SelectItem>
+                <SelectItem value="device_state">{strategyLabel("device_state")}</SelectItem>
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
               {inOutStrategy === "derive"
-                ? "First punch of the day is the arrival, last is the departure, anything between is a break. Right for almost every machine."
-                : "Only pick this if you have separate IN and OUT readers. Most machines report the same flag for every punch."}
+                ? "Punches alternate: arrive, leave, arrive, leave. Right for almost every machine, but it needs an even number of punches — a stray one leaves the day unclosed."
+                : "Uses the device's own in/out flag, collapsing repeats. Right where there are separate IN and OUT readers, and also where a vendor's export flags punches unreliably enough to break strict alternation."}
             </p>
+            {providerKey === "essl_etimetracklite" && inOutStrategy === "derive" && (
+              <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-2 text-xs">
+                For this export, &quot;work it out from the times&quot; is the weaker choice — its
+                in/out flags contradict each other often enough to leave roughly one day in six
+                unclosed. Prefer trusting the flag.
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-3">
@@ -290,7 +341,9 @@ export function AttendanceDeviceFormDialog({
               className="max-w-32"
             />
             <p className="text-xs text-muted-foreground">
-              Stops a double-tap becoming a phantom check-out. 60 seconds suits most offices.
+              {providerKey === "essl_etimetracklite"
+                ? "Stops a double-tap becoming a phantom check-out. This export has no seconds, so two taps 5 seconds apart can look a full minute apart — 150 is set for that, rather than the usual 60."
+                : "Stops a double-tap becoming a phantom check-out. 60 seconds suits most offices."}
             </p>
           </div>
 

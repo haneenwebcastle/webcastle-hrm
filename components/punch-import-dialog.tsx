@@ -49,9 +49,18 @@ export function PunchImportDialog({
   const queryClient = useQueryClient()
   const [deviceId, setDeviceId] = React.useState(devices[0]?.id ?? "")
   const [dayFirst, setDayFirst] = React.useState(true)
+  const [companyFilter, setCompanyFilter] = React.useState("")
   const [file, setFile] = React.useState<File | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [result, setResult] = React.useState<PunchImportResult | null>(null)
+
+  // The two format questions below only apply to some providers, and asking
+  // them anyway invites a wrong answer. eTimeTrackLite writes month-name dates
+  // (31-Jul-2026), which are unambiguous, so day-first/month-first is
+  // meaningless for it; conversely it's the only provider whose export can span
+  // several companies, so it's the only one that needs the company field.
+  const provider = devices.find((d) => d.id === deviceId)?.providerKey
+  const isETimeTrackLite = provider === "essl_etimetracklite"
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -63,6 +72,7 @@ export function PunchImportDialog({
       form.append("deviceId", deviceId)
       if (companyId) form.append("companyId", companyId)
       form.append("dayFirstDates", dayFirst ? "true" : "false")
+      if (companyFilter.trim()) form.append("companyFilter", companyFilter.trim())
       return importPunchFileAction(form)
     },
   })
@@ -111,6 +121,15 @@ export function PunchImportDialog({
               <Row label="Rows read" value={result.received} />
               <Row label="Imported" value={result.accepted} tone={result.accepted > 0 ? "good" : undefined} />
               <Row label="Already had" value={result.duplicate} />
+              {/* Shown separately from "Already had", and warned on. Conflating
+                  the two hid real data loss: a bug was discarding 87% of an
+                  import as double-taps, all reported under the one number an
+                  operator is trained to ignore. */}
+              <Row
+                label="Merged double-taps"
+                value={result.debounced}
+                tone={result.debounced > result.accepted ? "warn" : undefined}
+              />
               <Row
                 label="Need mapping"
                 value={result.unmapped}
@@ -189,10 +208,30 @@ export function PunchImportDialog({
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               />
               <p className="text-xs text-muted-foreground">
-                CSV, TSV, TXT or DAT. Export the raw log, not a summary report.
+                {isETimeTrackLite
+                  ? "The \"Attendance Logs\" export from eTimeTrackLite, with a PunchRecords column."
+                  : "CSV, TSV, TXT or DAT. Export the raw log, not a summary report."}
               </p>
             </div>
 
+            {isETimeTrackLite && (
+              <div className="flex flex-col gap-3">
+                <Label htmlFor="punch-company">Company in the file</Label>
+                <Input
+                  id="punch-company"
+                  value={companyFilter}
+                  placeholder="e.g. WC"
+                  onChange={(e) => setCompanyFilter(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Only needed if the export covers more than one company. Leave blank to import
+                  everything — if the file does turn out to span several, the import stops and tells
+                  you which values it found, rather than guessing whose punches these are.
+                </p>
+              </div>
+            )}
+
+            {!isETimeTrackLite && (
             <div className="flex flex-col gap-3">
               <Label>Date format in the file</Label>
               <Select
@@ -216,6 +255,7 @@ export function PunchImportDialog({
                 only be read one way are detected automatically.
               </p>
             </div>
+            )}
 
             {error && <p className="text-sm text-destructive">{error}</p>}
           </form>

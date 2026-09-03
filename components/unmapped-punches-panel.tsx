@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/select"
 import { ResponsiveDataTable } from "@/components/ui/responsive-data-table"
 import { EnrollmentImportDialog } from "@/components/enrollment-import-dialog"
+import { formatDate } from "@/lib/format-date"
 
 /**
  * The unmapped-punch review queue.
@@ -95,7 +96,7 @@ export function UnmappedPunchesPanel({
         header: "First seen",
         cell: ({ row }) => (
           <span className="text-xs">
-            {new Date(row.original.firstSeenAt).toLocaleDateString()}
+            {formatDate(row.original.firstSeenAt)}
           </span>
         ),
       },
@@ -103,7 +104,7 @@ export function UnmappedPunchesPanel({
         id: "lastSeenAt",
         header: "Last seen",
         cell: ({ row }) => (
-          <span className="text-xs">{new Date(row.original.lastSeenAt).toLocaleDateString()}</span>
+          <span className="text-xs">{formatDate(row.original.lastSeenAt)}</span>
         ),
       },
       {

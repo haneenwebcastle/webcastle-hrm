@@ -20,6 +20,7 @@ import {
   getCompanyMembership,
   getEmployeeSchedule,
   getOrgChart,
+  importEmployees,
   listCompanyMemberships,
   listEmployeeDocuments,
   listEmployeeSalaryAssignments,
@@ -37,6 +38,7 @@ import {
   type DerivedScheduleDay,
   type DirectPermissionEntry,
   type EmployeeDocument,
+  type EmployeeImportResult,
   type EmployeeSalaryAssignment,
   type OrgChartNode,
   type PaginatedCompanyMemberships,
@@ -275,6 +277,50 @@ export async function addExistingEmployeeAction(
 }
 
 /** Invite flow B — create a brand-new Employee and its first membership at `companyId` in one call. */
+export type EmployeeImportActionResult =
+  | { success: true; result: EmployeeImportResult }
+  | { error: string; statusCode?: number }
+
+/**
+ * Bulk employee onboarding from a roster file.
+ *
+ * FormData rather than a serialisable argument: a File isn't a valid Server
+ * Action parameter, and base64-encoding a roster to work around that is slower
+ * and memory-hostile for no benefit.
+ *
+ * `revalidatePath` only on a real apply — a dry run writes nothing, so
+ * invalidating the employees list after a preview would be a pointless refetch
+ * that also makes the preview feel like it did something.
+ */
+export async function importEmployeesAction(
+  formData: FormData
+): Promise<EmployeeImportActionResult> {
+  const token = await getSessionToken()
+  if (!token) return { error: "Not signed in" }
+
+  try {
+    const file = formData.get("file")
+    if (!(file instanceof File)) return { error: "Please choose an employee roster file" }
+    const companyId = formData.get("companyId")
+    const dryRun = formData.get("dryRun") !== "false"
+    const result = await importEmployees(
+      token,
+      {
+        companyId: typeof companyId === "string" && companyId ? companyId : undefined,
+        dryRun,
+      },
+      file
+    )
+    if (!dryRun) revalidatePath("/dashboard/employees")
+    return { success: true, result }
+  } catch (error) {
+    return {
+      error: error instanceof ApiError ? error.message : "Failed to import employees",
+      statusCode: error instanceof ApiError ? error.statusCode : undefined,
+    }
+  }
+}
+
 export async function createEmployeeWithMembershipAction(
   data: {
     email: string

@@ -29,6 +29,7 @@ import { ListToolbar } from "@/components/ui/list-toolbar"
 import { AttendanceDeviceFormDialog } from "@/components/attendance-device-form-dialog"
 import { DeviceTokenDialog } from "@/components/device-token-dialog"
 import { PunchImportDialog } from "@/components/punch-import-dialog"
+import { formatDate } from "@/lib/format-date"
 
 /**
  * Relative "last seen", because the absolute timestamp isn't the question
@@ -44,7 +45,7 @@ function LastSeenCell({ at, now }: { at: string | null; now: number | null }) {
   // Pre-mount (and during SSR) show the absolute date, which is stable and
   // still informative, rather than a placeholder that shifts on hydration.
   if (now === null) {
-    return <span className="text-xs">{new Date(at).toLocaleDateString()}</span>
+    return <span className="text-xs">{formatDate(at)}</span>
   }
   const ms = now - new Date(at).getTime()
   const hours = ms / 3_600_000
@@ -67,6 +68,7 @@ function LastSeenCell({ at, now }: { at: string | null; now: number | null }) {
 
 const PROVIDER_LABELS: Record<AttendanceDevice["providerKey"], string> = {
   csv_generic: "File import",
+  essl_etimetracklite: "eTimeTrackLite",
   essl_adms: "eSSL (push)",
   zkteco_agent: "Agent (pull)",
 }

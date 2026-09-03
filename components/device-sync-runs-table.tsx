@@ -10,6 +10,7 @@ import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { Badge } from "@/components/ui/badge"
 import { ResponsiveDataTable } from "@/components/ui/responsive-data-table"
 import { TablePagination } from "@/components/ui/table-pagination"
+import { formatDateTime } from "@/lib/format-date"
 
 /**
  * Per-batch import history.
@@ -52,7 +53,7 @@ export function DeviceSyncRunsTable({
         header: "When",
         cell: ({ row }) => (
           <div className="flex min-w-0 flex-col">
-            <span className="font-medium">{new Date(row.original.startedAt).toLocaleString()}</span>
+            <span className="font-medium">{formatDateTime(row.original.startedAt)}</span>
             <span className="text-xs text-muted-foreground">{deviceName(row.original.deviceId)}</span>
           </div>
         ),

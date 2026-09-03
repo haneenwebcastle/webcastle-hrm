@@ -10,7 +10,7 @@ import {
   type ColumnDef,
 } from "@tanstack/react-table"
 import { toast } from "sonner"
-import { EllipsisVerticalIcon, PlusIcon } from "lucide-react"
+import { EllipsisVerticalIcon, PlusIcon, UploadIcon } from "lucide-react"
 
 import type { CompanyMembershipWithEmployee } from "@/lib/api"
 import { deleteMembershipAction } from "@/app/dashboard/employees/actions"
@@ -45,6 +45,7 @@ import { ResponsiveDataTable } from "@/components/ui/responsive-data-table"
 import { TablePagination } from "@/components/ui/table-pagination"
 import { SearchInput } from "@/components/search-input"
 import { EmployeeFormSheet } from "@/components/employee-form-sheet"
+import { EmployeeImportDialog } from "@/components/employee-import-dialog"
 
 interface EmployeesTableProps {
   initialSearch: string
@@ -84,6 +85,7 @@ export function EmployeesTable({
     | { mode: "edit"; employee: { id: string; name: string } }
     | null
   >(null)
+  const [importOpen, setImportOpen] = React.useState(false)
 
   const urlSearch = searchParams.get("search") ?? undefined
   const page = Number(searchParams.get("page") ?? "1")
@@ -507,10 +509,18 @@ export function EmployeesTable({
         }
         action={
           canCreate && (
-            <Button size="sm" onClick={() => setFormState({ mode: "create" })}>
-              <PlusIcon data-icon="inline-start" />
-              Add Employee
-            </Button>
+            <div className="flex items-center gap-2">
+              {/* Secondary to "Add Employee": bulk import is the onboarding
+                  path used once when a company is set up, not the everyday one. */}
+              <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+                <UploadIcon data-icon="inline-start" />
+                Import
+              </Button>
+              <Button size="sm" onClick={() => setFormState({ mode: "create" })}>
+                <PlusIcon data-icon="inline-start" />
+                Add Employee
+              </Button>
+            </div>
           )
         }
         activeFilterCount={activeFilterCount}
@@ -627,6 +637,10 @@ export function EmployeesTable({
             if (!open) setFormState(null)
           }}
         />
+      )}
+
+      {importOpen && (
+        <EmployeeImportDialog companyId={companyId} onOpenChange={setImportOpen} />
       )}
     </div>
   )

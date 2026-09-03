@@ -11,6 +11,7 @@ import { useActiveCompanyId } from "@/hooks/use-active-company-id"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AttendanceDevicesTable } from "@/components/attendance-devices-table"
+import { DeviceEnrollmentsTable } from "@/components/device-enrollments-table"
 import { DeviceSyncRunsTable } from "@/components/device-sync-runs-table"
 import { UnmappedPunchesPanel } from "@/components/unmapped-punches-panel"
 
@@ -56,6 +57,7 @@ export function AttendanceDevicesPanel({
             </Badge>
           )}
         </TabsTrigger>
+        <TabsTrigger value="mapped">Mapped IDs</TabsTrigger>
         <TabsTrigger value="history">Import history</TabsTrigger>
       </TabsList>
 
@@ -75,6 +77,14 @@ export function AttendanceDevicesPanel({
           devices={devices}
           canEdit={canEdit}
         />
+      </TabsContent>
+
+      {/* Sits next to the review queue on purpose: the queue answers "what
+          still needs mapping" and this answers "what IS mapped". Without the
+          second half, a bulk mapping operation left no trace an operator could
+          check or correct. */}
+      <TabsContent value="mapped" className="pt-4">
+        <DeviceEnrollmentsTable initialCompanyId={initialCompanyId} canEdit={canEdit} />
       </TabsContent>
 
       <TabsContent value="history" className="pt-4">

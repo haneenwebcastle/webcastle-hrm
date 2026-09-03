@@ -2,10 +2,19 @@ import { queryOptions } from "@tanstack/react-query"
 
 import {
   listAttendanceDevicesQuery,
+  listDeviceEnrollmentsQuery,
   listDeviceSyncRunsQuery,
   listEnrollmentsForMembershipQuery,
   listUnmappedEnrollmentsQuery,
 } from "@/app/dashboard/attendance-devices/actions"
+
+export interface DeviceEnrollmentsParams {
+  companyId?: string
+  search?: string
+  activeOnly?: boolean
+  page?: number
+  limit?: number
+}
 
 export interface DeviceSyncRunsParams {
   companyId?: string
@@ -22,6 +31,8 @@ export const attendanceDeviceKeys = {
     [...attendanceDeviceKeys.lists(), companyId, activeOnly] as const,
   unmapped: (companyId?: string) => [...attendanceDeviceKeys.all, "unmapped", companyId] as const,
   syncRuns: (params: DeviceSyncRunsParams) => [...attendanceDeviceKeys.all, "sync-runs", params] as const,
+  enrollmentList: (params: DeviceEnrollmentsParams) =>
+    [...attendanceDeviceKeys.all, "enrollment-list", params] as const,
   enrollments: (membershipId: string, companyId?: string) =>
     [...attendanceDeviceKeys.all, "enrollments", membershipId, companyId] as const,
 }
@@ -56,4 +67,17 @@ export const membershipEnrollmentsQueryOptions = (membershipId: string, companyI
   queryOptions({
     queryKey: attendanceDeviceKeys.enrollments(membershipId, companyId),
     queryFn: () => listEnrollmentsForMembershipQuery(membershipId, companyId),
+  })
+
+/**
+ * The company-wide mapping list.
+ *
+ * No short staleTime, unlike the unmapped queue: mappings only change when
+ * someone in this UI changes them, so there's nothing arriving in the
+ * background to go stale against. Mutations invalidate the key directly.
+ */
+export const deviceEnrollmentsQueryOptions = (params: DeviceEnrollmentsParams) =>
+  queryOptions({
+    queryKey: attendanceDeviceKeys.enrollmentList(params),
+    queryFn: () => listDeviceEnrollmentsQuery(params),
   })
